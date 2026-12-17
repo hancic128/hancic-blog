@@ -55,6 +55,39 @@
       </nav>
       {% endif %}
     </article>
+
+    {# 评论系统（remark42）：**按文章白名单开放** —— 只对列出的 post.id 渲染评论框，
+       其它文章一律不出现（验证期只在单篇开；"不被打扰"的前提是一直审）。 #}
+    {% if post.id == 202 %}
+    <section class="post-comments" id="comments" aria-label="评论">
+      <h2 class="post-comments-title">评论</h2>
+      <div id="remark42">评论加载中…</div>
+      <script>
+        // 评论系统由同域子路径 /comments/ 提供（remark42，跑在 gz）。
+        // 用子路径而非独立子域：同源 → 无第三方 cookie 问题（登录态不掉）。
+        // url 用 canonical（/post/{uuid}），保证从 slug 跳转来的读者落到同一条帖子。
+        var remark_config = {
+          host: "https://blog.hancic.site/comments",
+          site_id: "blog.hancic.site",
+          {% if share.canonical_url %}url: "{{ share.canonical_url }}",{% endif %}
+          components: ["embed"],
+          locale: "zh",
+          theme: "auto",
+          no_footer: true,
+          show_email_subscription: false,
+          show_rss_subscription: false,
+          simple_view: false,
+          custom_properties: {
+            "--font-family": "Georgia, 'Times New Roman', 'Songti SC', 'SimSun', serif",
+            "--primary-color": "179, 18, 12",
+          },
+        };
+      </script>
+      <script>
+        !function(e,n){for(var o=0;o<e.length;o++){var r=n.createElement("script"),d=n.head||n.body;r.type="module",r.async=!0,r.defer=!0,r.src=remark_config.host+"/web/"+e[o]+".mjs",d.appendChild(r)}}(remark_config.components||["embed"],document);
+      </script>
+    </section>
+    {% endif %}
   </main>
 
   <aside class="layout-side">

@@ -1493,6 +1493,26 @@ body.reading-mode .post-adjacent { display: none; }
 }
 .tag-more:hover { color: var(--red-ink); }
 
+/* ---------- 17b. 评论（remark42 外壳） ----------
+   只对白名单文章渲染（见 templates/post.html 的 post.id 判断）。
+   控件本体由 remark42 渲染（自带样式，按 custom_properties 对齐字体与强调色）；
+   这里只负责外壳：与"上下篇"同样的发丝/粗线分隔，以及标题的小字报头感。
+   打印时不输出。 */
+.post-comments {
+  margin-top: 36px;
+  padding-top: 16px;
+  border-top: 2px solid var(--rule);
+}
+.post-comments-title {
+  margin: 0 0 16px;
+  font-family: var(--sans);
+  font-size: .8125rem;
+  font-weight: 700;
+  letter-spacing: .12em;
+  color: var(--red-ink);
+}
+.post-comments #remark42 { min-height: 120px; }
+
 /* ---------- 18. 响应式 ---------- */
 @media (max-width: 1080px) {
   .layout-two-col { grid-template-columns: minmax(0, 1fr); gap: 32px; }
@@ -1571,6 +1591,7 @@ body.reading-mode .post-adjacent { display: none; }
   .layout-side,
   .site-footer,
   .reading-float,
+  .post-comments,
   .skip-link { display: none !important; }
   body { background: #fff; color: #000; font-size: 11pt; }
   .site-main { max-width: none; padding: 0; }

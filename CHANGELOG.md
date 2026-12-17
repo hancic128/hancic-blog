@@ -2,6 +2,34 @@
 
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 与 [Semantic Versioning](https://semver.org/lang/zh-CN/)。
 
+## [1.2.2] - 2026-12-17
+
+### 新增
+
+- **文章页评论区（验证期：单篇白名单）**：economist 主题的文章页在 **post.id == 202**
+  （《每个月花500块钱买彩票VS买指数》）下渲染 remark42 评论框，其余文章一律不出现。
+  评论系统跑在 gz、经同域子路径 `https://blog.hancic.site/comments/` 提供 ——
+  同域子路径而不是独立子域，避免第三方 cookie 被拦导致登录态随机掉。
+  评论线程 URL 取 canonical（`/post/{uuid}`），从 slug 跳转来的读者落在同一条帖子。
+  外壳样式与 economist 主题对齐（报头红小标题 + 粗线分隔），打印时隐藏。
+  如果要给更多文章开评论：在 `themes/economist/templates/post.html` 的白名单条件里
+  加 post.id（`{% if post.id == 202 or post.id == 197 %}`）后重新发版。
+
+### 说明
+
+- **评论先审后发**：remark42 侧 `PREMODERATION=all`，评论提交后进待审队列、
+  公开页不可见，作者在后台批准后才公开；后续待审提醒由 DSH 定时任务每日查。
+- **只对白名单开放**：`<section class="post-comments">` 与 remark42 的 embed 脚本
+  都包在 `post.id` 判断里，未列入的文章不会加载任何评论脚本（不产生额外请求）。
+- 评论系统本身的部署（app-deploy 的 `services/hancic-comments`、nginx 的
+  `location ^~ /comments/`）在各自仓库，这里只记博客侧的模板改动。
+
+## [1.2.1] - 2026-11-09
+
+### 修复
+
+- **镜像搬运在最后一步失败，线上一直停在旧镜像**：app-deploy 把镜像从 ghcr 搬到阿里云 ACR 时，层全部推成功后报 `error from registry: unknown manifest class for application/vnd.oci.empty.v1+json`。根因是 buildx 默认生成的 provenance attestation 会让 OCI index 多出一个 `unknown/unknown` 条目，其 config mediaType 正是阿里云 ACR 不认的 `application/vnd.oci.empty.v1+json`（config 内容为空 JSON `{}`）。CI 构建已关闭 `provenance` / `sbom`，index 只剩 `linux/amd64` 一个条目，ACR 正常收。
+
 ## [1.2.0] - 2026-11-08
 
 ### 新增
