@@ -2,6 +2,17 @@
 
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 与 [Semantic Versioning](https://semver.org/lang/zh-CN/)。
 
+## [1.2.3] - 2026-12-17
+
+### 修复
+
+- **评论线程 URL 改用当前页面 URL（remark42 默认）**：v1.2.2 用 `share.canonical_url`
+  作为线程键，而线上 `config.toml` 的 `site_url` 仍是占位符 `https://your-domain.example`
+  （预演实测，线上页面的 canonical 也是它）——评论线程会被绑到错误域名。改用
+  `window.location.origin + pathname`；文章路由会 301 到 `/post/{uuid}`，路径稳定。
+  v1.2.2 未部署上线。（canonical 本身指错是既有问题，不在本次改动范围。
+  `site_url` 一旦修好，两种写法才会一致；此前不依赖它。）
+
 ## [1.2.2] - 2026-12-17
 
 ### 新增
@@ -10,7 +21,6 @@
   （《每个月花500块钱买彩票VS买指数》）下渲染 remark42 评论框，其余文章一律不出现。
   评论系统跑在 gz、经同域子路径 `https://blog.hancic.site/comments/` 提供 ——
   同域子路径而不是独立子域，避免第三方 cookie 被拦导致登录态随机掉。
-  评论线程 URL 取 canonical（`/post/{uuid}`），从 slug 跳转来的读者落在同一条帖子。
   外壳样式与 economist 主题对齐（报头红小标题 + 粗线分隔），打印时隐藏。
   如果要给更多文章开评论：在 `themes/economist/templates/post.html` 的白名单条件里
   加 post.id（`{% if post.id == 202 or post.id == 197 %}`）后重新发版。
