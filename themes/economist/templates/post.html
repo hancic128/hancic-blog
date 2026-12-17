@@ -65,11 +65,13 @@
       <script>
         // 评论系统由同域子路径 /comments/ 提供（remark42，跑在 gz）。
         // 用子路径而非独立子域：同源 → 无第三方 cookie 问题（登录态不掉）。
-        // url 用 canonical（/post/{uuid}），保证从 slug 跳转来的读者落到同一条帖子。
+        // 线程 URL 用 remark42 默认的 window.location.origin + pathname：
+        // **不能用 share.canonical_url** —— 线上 config.toml 的 site_url 仍是
+        // 占位符 https://your-domain.example，canonical 会指到错误域名，
+        // 评论线程就被绑死在那里。文章路由最终都会 301 到 /post/{uuid}，路径稳定。
         var remark_config = {
           host: "https://blog.hancic.site/comments",
           site_id: "blog.hancic.site",
-          {% if share.canonical_url %}url: "{{ share.canonical_url }}",{% endif %}
           components: ["embed"],
           locale: "zh",
           theme: "auto",
