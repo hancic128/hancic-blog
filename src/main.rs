@@ -15,7 +15,9 @@ async fn main() -> anyhow::Result<()> {
         .nth(1)
         .map(PathBuf::from)
         .unwrap_or_else(|| PathBuf::from("data/config.toml"));
-    let config = Config::load(&config_path).map_err(anyhow::Error::msg)?;
+    let mut config = Config::load(&config_path).map_err(anyhow::Error::msg)?;
+    // 评论系统（remark42）的地址与口令由容器环境变量注入，不写进镜像里的 config.toml。
+    config.apply_env_overrides();
     let addr = format!("{}:{}", config.host, config.port);
     let listener = tokio::net::TcpListener::bind(&addr).await?;
     let app = hancic::app(config)

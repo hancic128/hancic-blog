@@ -19,3 +19,11 @@ image_quality = 85
 upload_max_image = 10485760
 upload_max_video = 104857600
 upload_max_file = 52428800
+
+# 评论系统（remark42）后台「评论审核」页。三项都留空 = 页面只显示配置提示。
+# 生产建议通过环境变量注入（会覆盖这里的值，环境变量为空时保留原值）：
+#   COMMENTS_API_URL       remark42 内部地址（如 http://host.docker.internal:8091）
+#   COMMENTS_SITE_ID       remark42 的 SITE
+#   COMMENTS_ADMIN_PASSWD  remark42 的 ADMIN_PASSWD（**口令不要写进镜像里的配置文件**）
+# comments_api_url = "http://host.docker.internal:8091"
+# comments_site_id = "blog.hancic.site"

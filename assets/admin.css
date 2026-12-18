@@ -3120,3 +3120,45 @@ html[data-mode="dark"] .date-field input[type="date"] { color-scheme: dark; }
 @media (prefers-reduced-motion: reduce) {
   .heatmap-cell { transition: none; }
 }
+
+/* ===== 评论审核（/admin/comments） =====
+   只服务后台评论页：待审 / 已发布两栏用同一张卡片。
+   复用现有 token，随明暗模式与主题色切换；不新增颜色常量。 */
+.comment-card {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface-1);
+  padding: var(--space-4);
+  margin-bottom: var(--space-3);
+}
+.comment-card:last-child { margin-bottom: 0; }
+.comment-card-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-2);
+  margin-bottom: var(--space-2);
+  font-size: var(--text-sm);
+}
+.comment-card-head strong { color: var(--ink-900); }
+.comment-card-head a {
+  color: var(--muted);
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+.comment-card-head a:hover { color: var(--accent); text-decoration: underline; }
+.comment-card-body {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--ink-700);
+  font-size: var(--text-sm);
+  line-height: 1.65;
+}
+.comment-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+}
+.comment-card-actions form { margin: 0; }

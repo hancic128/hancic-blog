@@ -1,0 +1,92 @@
+{% extends "layout.html" %}
+{% block title %}评论审核{% endblock %}
+{% block content %}
+<h1>评论审核</h1>
+
+{% if msg %}
+<p class="tip">{{ msg }}</p>
+{% endif %}
+{% if err %}
+<p class="error">{{ err }}</p>
+{% endif %}
+
+{% if not comments_enabled %}
+<div class="empty-state">
+  <span class="empty-icon"><svg xmlns="http://www.w3.org/2000/svg" width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg></span>
+  <p class="empty-title">评论系统未配置</p>
+  <p class="empty-desc">在部署环境里设置 <code>COMMENTS_API_URL</code>、<code>COMMENTS_SITE_ID</code>、<code>COMMENTS_ADMIN_PASSWD</code> 后重新部署，即可在此审核 remark42 评论。</p>
+</div>
+{% else %}
+<p class="muted">
+  由 remark42 提供 · 站点 <code>{{ comments_site }}</code>{% if load_time %} · 加载于 {{ load_time }}{% endif %} ·
+  最多显示最近 1000 条 · <a href="{{ base_path }}/admin/comments">刷新</a>
+</p>
+
+{% if load_error %}
+<p class="error">{{ load_error }}</p>
+{% endif %}
+
+<div class="panel">
+  <section class="panel-section">
+    <h2>待审评论 <span class="badge-current">{{ pending | length }}</span></h2>
+    {% if pending %}
+      {% for c in pending %}
+      <article class="comment-card">
+        <div class="comment-card-head">
+          <strong>{{ c.author }}</strong>
+          <span class="muted">{{ c.time_display }}</span>
+          {% if c.link_url %}<a href="{{ c.link_url }}" target="_blank" rel="noopener noreferrer">{{ c.title }}</a>{% endif %}
+        </div>
+        <div class="comment-card-body">{{ c.body }}</div>
+        <div class="comment-card-actions">
+          <form method="post" action="{{ base_path }}/admin/comments/approve">
+            <input type="hidden" name="csrf" value="{{ csrf }}">
+            <input type="hidden" name="id" value="{{ c.id }}">
+            <input type="hidden" name="url" value="{{ c.url }}">
+            <button class="btn btn-primary btn-sm" type="submit">批准</button>
+          </form>
+          <form class="inline-form" method="post" action="{{ base_path }}/admin/comments/delete" data-confirm="确认删除这条评论？此操作不可恢复。">
+            <input type="hidden" name="csrf" value="{{ csrf }}">
+            <input type="hidden" name="id" value="{{ c.id }}">
+            <input type="hidden" name="url" value="{{ c.url }}">
+            <button class="btn btn-danger btn-sm" type="submit">删除</button>
+          </form>
+        </div>
+      </article>
+      {% endfor %}
+    {% else %}
+      <p class="empty">暂无待审评论。</p>
+    {% endif %}
+  </section>
+</div>
+
+<div class="panel">
+  <section class="panel-section">
+    <h2>已发布评论 <span class="badge-current">{{ published | length }}</span></h2>
+    {% if published %}
+      {% for c in published %}
+      <article class="comment-card">
+        <div class="comment-card-head">
+          <strong>{{ c.author }}</strong>
+          <span class="muted">{{ c.time_display }}</span>
+          {% if c.link_url %}<a href="{{ c.link_url }}" target="_blank" rel="noopener noreferrer">{{ c.title }}</a>{% endif %}
+        </div>
+        <div class="comment-card-body">{{ c.body }}</div>
+        <div class="comment-card-actions">
+          <form class="inline-form" method="post" action="{{ base_path }}/admin/comments/delete" data-confirm="确认删除这条评论？此操作不可恢复。">
+            <input type="hidden" name="csrf" value="{{ csrf }}">
+            <input type="hidden" name="id" value="{{ c.id }}">
+            <input type="hidden" name="url" value="{{ c.url }}">
+            <button class="btn btn-danger btn-sm" type="submit">删除</button>
+          </form>
+        </div>
+      </article>
+      {% endfor %}
+    {% else %}
+      <p class="empty">暂无已发布评论。</p>
+    {% endif %}
+  </section>
+</div>
+<p class="muted">说明：评论内容以评论者提交的原文（Markdown 源码）显示，避免把评论 HTML 当作后台可信 HTML 渲染；线上展示效果请点文章标题查看。</p>
+{% endif %}
+{% endblock %}

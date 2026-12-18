@@ -2,6 +2,27 @@
 
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 与 [Semantic Versioning](https://semver.org/lang/zh-CN/)。
 
+## [1.2.4] - 2026-12-18
+
+### 新增
+
+- **后台新增「评论审核」页（`/admin/comments`）**：接入 remark42 评论系统的审核能力，
+  侧栏「内容管理」组里新增入口（不再是之前那个同源独立的 `/comments/admin.html` 孤儿页）。
+  - 页面分「待审评论 / 已发布评论」两栏，每条可**批准**（仅待审）或**删除**；操作走博客
+    后台会话 + CSRF 表单，结果以 `?msg=` / `?err=` 回显。
+  - 博客服务端用 `COMMENTS_ADMIN_PASSWD` + Basic Auth 调 remark42 管理 API；口令只从环境变量
+    注入，**不下发浏览器、不写进模板**。配置项：`COMMENTS_API_URL` / `COMMENTS_SITE_ID` /
+    `COMMENTS_ADMIN_PASSWD`（缺任一项时页面只显示配置提示）。
+  - 列表数据源是 remark42 的 `GET /api/v1/last/1000?site=...`：管理员 Basic Auth 会带上
+    待审评论；`/api/v1/find` 不带 url 时不返回待审（实测），所以不用它。
+  - 评论以原文（Markdown 源码）自动转义展示，不把评论 HTML 以 safe 方式塞进后台页；
+    文章链接仅允许 http(s)。
+  - 新增 `tests/admin_comments.rs`：本地 mock remark42 验证列表渲染、批准/删除转发
+    （含 Basic Auth）、CSRF 失败不触发外呼。
+- 配置：`Config` 新增 `comments_api_url` / `comments_site_id` / `comments_admin_passwd`
+  字段，`Config::apply_env_overrides()` 从环境变量读取；生产由 app-deploy 的 blog compose
+  注入，并在宿主 `.env` 提供。
+
 ## [1.2.3] - 2026-12-17
 
 ### 修复
