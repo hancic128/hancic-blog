@@ -68,7 +68,7 @@ struct RemarkComment {
 
 /// 动作表单：评论 id 与它所在页面的 URL（remark42 管理 API 需要 url 定位帖子）。
 #[derive(Debug, Deserialize)]
-struct ActionForm {
+pub(crate) struct ActionForm {
     #[serde(default)]
     csrf: Option<String>,
     id: String,
@@ -116,7 +116,7 @@ fn fmt_time(raw: &str, tz: &chrono_tz::Tz) -> String {
 }
 
 /// GET /admin/comments：审核页。
-pub async fn page(
+pub(crate) async fn page(
     State(state): State<AppState>,
     session: Session,
     Query(query): Query<HashMap<String, String>>,
@@ -239,7 +239,7 @@ async fn fetch_comments(
 }
 
 /// POST /admin/comments/approve：批准待审评论。
-pub async fn approve(
+pub(crate) async fn approve(
     State(state): State<AppState>,
     session: Session,
     Form(form): Form<ActionForm>,
@@ -248,7 +248,7 @@ pub async fn approve(
 }
 
 /// POST /admin/comments/delete：删除评论（待审未通过 = 删除，不留垃圾）。
-pub async fn delete(
+pub(crate) async fn delete(
     State(state): State<AppState>,
     session: Session,
     Form(form): Form<ActionForm>,
