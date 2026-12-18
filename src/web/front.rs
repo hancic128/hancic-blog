@@ -328,7 +328,7 @@ async fn index(
         );
         ctx.insert(
             "posts",
-            &post_list_value(&state.db, &state.config.base_path, &items).await?,
+            &post_list_value(&state.db, &state.config, &state.config.base_path, &items).await?,
         );
         ctx.insert("post_total", &total);
         ctx.insert("current_sort", &sort.field);
@@ -353,8 +353,7 @@ async fn archives_page(
     let preview = resolve_preview(&state, &query);
     let out = async {
         let mut ctx = listing_ctx(
-            &state.db,
-            &state.config.base_path,
+            &state,
             page,
             None,
             None,
@@ -436,6 +435,8 @@ async fn post_page(
         )
         .await?;
         let mut ctx = site_context(&state.db, &state.config.base_path, preview.clone()).await?;
+        let comment_count = crate::services::comments::count_for_post(&state.config, &post).await;
+        ctx.insert("comment_count", &comment_count);
         ctx.insert("post", &post_value(&post, like_status.liked));
         let site = ctx.get("site");
         let share = share_context(
@@ -687,8 +688,7 @@ async fn category_page(
             .await?
             .ok_or_else(|| AppError::NotFound("分类不存在".into()))?;
         let mut ctx = listing_ctx(
-            &state.db,
-            &state.config.base_path,
+            &state,
             page_param(&query),
             Some(slug),
             None,
@@ -745,8 +745,7 @@ async fn column_page(
             }
         };
         let mut ctx = listing_ctx(
-            &state.db,
-            &state.config.base_path,
+            &state,
             page_param(&query),
             None,
             None,
@@ -840,8 +839,7 @@ async fn tag_page(
             .ok_or_else(|| AppError::NotFound("标签不存在".into()))?;
         let month = query.get("month").filter(|m| !m.is_empty()).cloned();
         let mut ctx = listing_ctx(
-            &state.db,
-            &state.config.base_path,
+            &state,
             page_param(&query),
             None,
             Some(slug.clone()),
@@ -888,10 +886,8 @@ async fn search_page(
         let (hits, total) = posts::search_posts(&state.db, &q, page, PAGE_SIZE).await?;
         let mut ctx = site_context(&state.db, &state.config.base_path, preview.clone()).await?;
         ctx.insert("search_query", &q);
-        ctx.insert(
-            "posts",
-            &search_hit_list_value(&state.config.base_path, &hits),
-        );
+        let hit_values = search_hit_list_value(&state.config, &state.config.base_path, &hits).await;
+        ctx.insert("posts", &hit_values);
         ctx.insert(
             "pagination",
             &search_pagination_value(&state.config.base_path, page, total, &q),
@@ -1163,8 +1159,7 @@ fn page_param(query: &HashMap<String, String>) -> i64 {
 /// 文章流列表上下文（分类/标签/专栏/归档共用）：注入 posts + 排序切换 + pagination。
 #[allow(clippy::too_many_arguments)]
 async fn listing_ctx(
-    db: &Db,
-    base: &str,
+    state: &AppState,
     page: i64,
     category_slug: Option<String>,
     tag_slug: Option<String>,
@@ -1173,6 +1168,8 @@ async fn listing_ctx(
     sort: posts::PostSort,
     preview: Option<String>,
 ) -> AppResult<Context> {
+    let db = &state.db;
+    let base = &state.config.base_path;
     let (items, total) = posts::list_posts(
         db,
         posts::PostListOptions {
@@ -1189,7 +1186,7 @@ async fn listing_ctx(
     )
     .await?;
     let mut ctx = site_context(db, base, preview).await?;
-    ctx.insert("posts", &post_list_value(db, base, &items).await?);
+    ctx.insert("posts", &post_list_value(db, &state.config, base, &items).await?);
     ctx.insert("pagination", &pagination_value(page, total));
     // 列表页排序切换（post_list.html 条件渲染；index 不注入）
     ctx.insert("sort_ctl", &true);
@@ -1214,7 +1211,14 @@ fn list_sort(query: &HashMap<String, String>) -> posts::PostSort {
 }
 
 /// 列表页文章 JSON：标题/日期/excerpt/阅读量/字数/预计阅读时长/链接。
-async fn post_list_value(db: &Db, base: &str, items: &[Post]) -> AppResult<Value> {
+async fn post_list_value(
+    db: &Db,
+    config: &crate::config::Config,
+    base: &str,
+    items: &[Post],
+) -> AppResult<Value> {
+    let refs: Vec<&Post> = items.iter().collect();
+    let comment_counts = crate::services::comments::counts_for_posts(config, &refs).await;
     let mut list = Vec::with_capacity(items.len());
     for p in items {
         let tags = posts::list_tags_of_post(db, p.id).await?;
@@ -1229,6 +1233,7 @@ async fn post_list_value(db: &Db, base: &str, items: &[Post]) -> AppResult<Value
             "updated_at": p.updated_at.to_rfc3339(),
             "views": p.views,
             "like_count": p.like_count,
+            "comment_count": comment_counts.get(&p.id).copied().unwrap_or(0),
             "word_count": word_count,
             "read_minutes": word_count.div_ceil(300).max(1),
             "url": post_url(base, p),
@@ -1257,7 +1262,13 @@ async fn like_status_from_headers(
 }
 
 /// 搜索页命中 JSON：标题/链接/高亮片段（`| safe` 渲染 `<mark>`）/日期/阅读量。
-fn search_hit_list_value(base: &str, hits: &[posts::SearchHit]) -> Value {
+async fn search_hit_list_value(
+    config: &crate::config::Config,
+    base: &str,
+    hits: &[posts::SearchHit],
+) -> Value {
+    let refs: Vec<&Post> = hits.iter().map(|h| &h.post).collect();
+    let comment_counts = crate::services::comments::counts_for_posts(config, &refs).await;
     json!(
         hits.iter()
             .map(|h| json!({
@@ -1265,6 +1276,7 @@ fn search_hit_list_value(base: &str, hits: &[posts::SearchHit]) -> Value {
                 "snippet": h.snippet,
                 "published_at": h.post.published_at.map(|d| d.to_rfc3339()),
                 "views": h.post.views,
+                "comment_count": comment_counts.get(&h.post.id).copied().unwrap_or(0),
                 "url": post_url(base, &h.post),
             }))
             .collect::<Vec<_>>()

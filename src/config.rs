@@ -64,6 +64,11 @@ impl Config {
                 .map(|v| v.trim().to_string())
                 .filter(|v| !v.is_empty())
         }
+        // 站点公开地址（canonical/OG/Twitter 与评论计数 URL 都用它）。生产在
+        // 宿主 .env 里设 SITE_URL=https://blog.hancic.site；配置文件中仍是占位符。
+        if let Some(v) = nonempty("SITE_URL") {
+            self.site_url = v;
+        }
         if let Some(v) = nonempty("COMMENTS_API_URL") {
             self.comments_api_url = v;
         }

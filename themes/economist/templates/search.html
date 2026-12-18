@@ -24,6 +24,8 @@
             {% if hit.published_at %}<time datetime="{{ hit.published_at }}">{{ hit.published_at | date(fmt=site.date_format) }}</time>{% endif %}
             <span class="meta-dot">·</span>
             <span>{{ hit.views }} 阅读</span>
+            <span class="meta-dot">·</span>
+            <span>{{ hit.comment_count }} 评论</span>
           </div>
           {% if hit.snippet %}<p class="post-item-excerpt">{{ hit.snippet | safe }}</p>{% endif %}
         </article>

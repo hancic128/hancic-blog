@@ -2,6 +2,25 @@
 
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 与 [Semantic Versioning](https://semver.org/lang/zh-CN/)。
 
+## [1.2.5] - 2026-12-18
+
+### 新增
+
+- **文章评论数**：前台文章卡片（首页 / 归档 / 分类 / 标签 / 专栏 / 搜索）、文章详情页
+  和后台文章列表 / 仪表盘排行都显示 remark42 评论数。前台在服务端一次批量调
+  `POST /api/v1/counts`（详情用 `/api/v1/count`），同一页只发一次请求；失败只记 warn
+  并回落为 0，不阻塞页面。新增 `tests/comments_counts.rs`（mock remark42）。
+  - **线程 URL** 必须是 `site_url + /post/{uuid}`（评论组件用 `window.location.origin +
+    pathname`）；配置新增 `SITE_URL` 环境变量覆盖（app-deploy 的 blog compose 默认
+    `https://blog.hancic.site`）。这同时修掉 canonical / OG 长期指向
+    `https://your-domain.example` 的问题（之前评论线程被迫不用 canonical 的原因）。
+- **评论组件配色与主题同步**：之前 `theme: "auto"` 只看系统 `prefers-color-scheme`，而博客
+  的亮暗还受本地 `hancic-theme` / `data-mode` 控制；两者不同步时 iframe 背景透明 →
+  「亮底浅字 / 暗底深字」，评论文字像融进背景。现在按博客当前生效模式显式给
+  `light/dark`，监听 `data-mode` 与系统偏好变化并调 `REMARK42.changeTheme`；同时把
+  remark42 的 `--primary-text-color` / `--secondary-text-color` / `--primary-background-color`
+  / `--line-*` 等映射到 economist 主题的纸/墨/红令牌（亮暗各一套）。
+
 ## [1.2.4] - 2026-12-18
 
 ### 新增

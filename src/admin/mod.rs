@@ -606,6 +606,9 @@ async fn fill_dashboard(
     );
     ctx.insert("ranking_views_href", &ranking_href(query, "views"));
     ctx.insert("ranking_likes_href", &ranking_href(query, "likes"));
+    let top_refs: Vec<&crate::models::Post> = top.iter().map(|(p, _)| p).collect();
+    let comment_counts =
+        crate::services::comments::counts_for_posts(&state.config, &top_refs).await;
     ctx.insert(
         "posts",
         &top.iter()
@@ -615,6 +618,7 @@ async fn fill_dashboard(
                     "title": p.title,
                     "views": p.views,
                     "like_count": p.like_count,
+                    "comment_count": comment_counts.get(&p.id).copied().unwrap_or(0),
                     "ranking_value": value,
                 })
             })
