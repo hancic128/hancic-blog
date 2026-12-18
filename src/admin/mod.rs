@@ -26,6 +26,7 @@ pub mod analytics;
 pub mod attachments;
 pub mod backup;
 pub mod columns;
+pub mod comments;
 pub mod migrate;
 pub mod moments;
 pub mod posts;
@@ -102,6 +103,9 @@ pub fn router() -> Router<AppState> {
         .route("/stats", get(admin_index)) // 历史路由兼容：统计已合并进仪表盘
         .route("/stats/clear", post(stats::clear))
         .route("/analytics", get(analytics::page))
+        .route("/comments", get(comments::page))
+        .route("/comments/approve", post(comments::approve))
+        .route("/comments/delete", post(comments::delete))
         .route("/tokens", get(tokens::list).post(tokens::create))
         .route("/tokens/{id}/created", get(tokens::created_page))
         .route("/tokens/{id}/revoke", post(tokens::revoke))
@@ -214,6 +218,10 @@ pub fn build_tera() -> Tera {
             "migrate.html",
             include_str!("../../assets/admin_templates/migrate.html"),
         ),
+        (
+            "comments.html",
+            include_str!("../../assets/admin_templates/comments.html"),
+        ),
     ])
     .expect("内嵌后台模板注册失败");
     tera
@@ -295,14 +303,15 @@ struct NavItem {
     active: bool,
 }
 
-/// 侧边栏 12 个模块；active 按当前请求路径匹配。
+/// 侧边栏各模块；active 按当前请求路径匹配。
 fn admin_nav(path: &str) -> Vec<NavItem> {
     // (url, label, group)：内容管理 / 系统
-    let items: [(&str, &str, &str); 14] = [
+    let items: [(&str, &str, &str); 15] = [
         ("/admin", "仪表盘", "dashboard"),
         ("/admin/analytics", "访问分析", "dashboard"),
         ("/admin/posts", "文章", "content"),
         ("/admin/moments", "说说", "content"),
+        ("/admin/comments", "评论审核", "content"),
         ("/admin/attachments", "附件库", "content"),
         ("/admin/taxonomy", "分类标签", "content"),
         ("/admin/columns", "专栏管理", "content"),
@@ -749,6 +758,9 @@ mod tests {
         assert_eq!(nav("/admin/stats"), Vec::<&str>::new()); // 统计已合并进仪表盘，无独立菜单
         // 前导相似路径不误伤
         assert_eq!(nav("/admin/setup"), Vec::<&str>::new());
+        // 评论审核页（侧栏新入口）
+        assert_eq!(nav("/admin/comments"), vec!["评论审核"]);
+        assert_eq!(nav("/admin/comments/approve"), vec!["评论审核"]);
         // 根路径无菜单项
         assert_eq!(nav("/"), Vec::<&str>::new());
         assert_eq!(nav("/post/x"), Vec::<&str>::new());

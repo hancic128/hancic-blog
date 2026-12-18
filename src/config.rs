@@ -20,6 +20,15 @@ pub struct Config {
     pub upload_max_image: u64,
     pub upload_max_video: u64,
     pub upload_max_file: u64,
+    /// 评论系统（remark42）内部 API 地址，如 `http://host.docker.internal:8091`。
+    /// 为空表示未配置，后台「评论审核」页只显示配置提示。生产由环境变量
+    /// `COMMENTS_API_URL` 注入（见 `apply_env_overrides`）。
+    pub comments_api_url: String,
+    /// 评论系统 site id（remark42 的 `SITE`），由 `COMMENTS_SITE_ID` 注入。
+    pub comments_site_id: String,
+    /// 评论系统 admin 口令（remark42 的 `ADMIN_PASSWD`），仅由服务端用于
+    /// Basic Auth 调用管理 API；由 `COMMENTS_ADMIN_PASSWD` 注入，**不下发浏览器**。
+    pub comments_admin_passwd: String,
 }
 
 impl Config {
@@ -39,6 +48,30 @@ impl Config {
             upload_max_image: 10 * 1024 * 1024,
             upload_max_video: 100 * 1024 * 1024,
             upload_max_file: 50 * 1024 * 1024,
+            comments_api_url: String::new(),
+            comments_site_id: String::new(),
+            comments_admin_passwd: String::new(),
+        }
+    }
+
+    /// 用环境变量覆盖评论系统配置（生产由容器 `.env` 注入；配置文件里留空即可）。
+    /// 只读这三个非空环境变量；未设置或为空时保留原值。
+    /// 口令只放环境变量、不进镜像/仓库/模板，Debug 打印 Config 时也不应出现在日志。
+    pub fn apply_env_overrides(&mut self) {
+        fn nonempty(key: &str) -> Option<String> {
+            std::env::var(key)
+                .ok()
+                .map(|v| v.trim().to_string())
+                .filter(|v| !v.is_empty())
+        }
+        if let Some(v) = nonempty("COMMENTS_API_URL") {
+            self.comments_api_url = v;
+        }
+        if let Some(v) = nonempty("COMMENTS_SITE_ID") {
+            self.comments_site_id = v;
+        }
+        if let Some(v) = nonempty("COMMENTS_ADMIN_PASSWD") {
+            self.comments_admin_passwd = v;
         }
     }
 
