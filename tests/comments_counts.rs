@@ -31,7 +31,7 @@ async fn mock_counts(
     st.calls
         .lock()
         .unwrap()
-        .push(format!("POST {}", uri));
+        .push(format!("POST {uri}"));
     *st.urls.lock().unwrap() = urls.clone();
     Json(
         urls.iter()
@@ -41,7 +41,7 @@ async fn mock_counts(
 }
 
 async fn mock_count(State(st): State<Mock>, OriginalUri(uri): OriginalUri) -> Json<Value> {
-    st.calls.lock().unwrap().push(format!("GET {}", uri));
+    st.calls.lock().unwrap().push(format!("GET {uri}"));
     Json(json!({ "count": 7 }))
 }
 
