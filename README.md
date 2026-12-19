@@ -2,7 +2,7 @@
 
 > 一个简洁、自托管的博客与内容发布系统。单二进制、零外部依赖，Markdown 写作，开箱即用。
 
-[![CI](https://github.com/Angryshark128/hancic-blog/actions/workflows/ci.yaml/badge.svg)](https://github.com/Angryshark128/hancic-blog/actions/workflows/ci.yaml)
+[![Deploy](https://github.com/hancic128/hancic-blog/actions/workflows/deploy.yml/badge.svg)](https://github.com/hancic128/hancic-blog/actions/workflows/deploy.yml)
 
 **在线预览**：<https://hancic.site/>
 
