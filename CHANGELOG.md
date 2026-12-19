@@ -2,6 +2,19 @@
 
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 与 [Semantic Versioning](https://semver.org/lang/zh-CN/)。
 
+## [Unreleased]
+
+### 变更
+
+- **阅读模式悬浮按钮图标语义化**：全部主题（default / economist / journal / medium / modern）
+  的文章详情页与独立页右下角「阅读模式」按钮，原图标是「合上的书 + 叉号」（叉号语义偏「关闭」，
+  与「退出阅读模式」不对应）。改为「摊开的书」表示进入阅读模式、「向内收拢的箭头」表示退出阅读
+  模式，与按钮实际动作一一对应；SVG 结构（viewBox / stroke 样式 / class 名）不变，CSS 无需调整。
+- **README 的 CI 徽章修正**：workflow 文件早前从 `ci.yaml` 改名为 `deploy.yml`（仓库同时迁移到
+  `hancic128/hancic-blog`），README 徽章仍指向旧路径，点开会落到 GitHub 的
+  "This workflow does not exist"。徽章链接更新为 `deploy.yml` + 新仓库路径；
+  CONTRIBUTING 的 clone 地址一并更新。
+
 ## [1.2.5] - 2026-12-18
 
 ### 新增

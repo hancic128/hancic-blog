@@ -18,7 +18,7 @@
 - 无需数据库服务：hancic 使用嵌入式 SQLite，首次启动自动建库并迁移
 
 ```bash
-git clone https://github.com/Angryshark128/hancic-blog.git
+git clone https://github.com/hancic128/hancic-blog.git
 cd hancic-blog
 cp config.example.toml config.toml
 cargo run -- config.toml
