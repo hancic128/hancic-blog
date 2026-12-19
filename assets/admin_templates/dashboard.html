@@ -120,7 +120,7 @@
   {% if posts %}
   <table class="data-table ranking-table">
     <thead>
-      <tr><th>#</th><th>标题</th><th class="{% if ranking_metric == "views" %}active{% endif %}">阅读量</th><th class="{% if ranking_metric == "likes" %}active{% endif %}">点赞量</th></tr>
+      <tr><th>#</th><th>标题</th><th class="{% if ranking_metric == "views" %}active{% endif %}">阅读量</th><th class="{% if ranking_metric == "likes" %}active{% endif %}">点赞量</th><th>评论</th></tr>
     </thead>
     <tbody>
       {% for p in posts %}
@@ -129,6 +129,7 @@
         <td><a href="{{ base_path }}/admin/posts/{{ p.id }}/edit">{{ p.title }}</a></td>
         <td class="{% if ranking_metric == "views" %}active{% endif %}">{{ p.views }}</td>
         <td class="{% if ranking_metric == "likes" %}active{% endif %}">{{ p.like_count }}</td>
+        <td class="muted">{{ p.comment_count }}</td>
       </tr>
       {% endfor %}
     </tbody>

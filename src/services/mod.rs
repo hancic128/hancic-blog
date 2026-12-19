@@ -1,6 +1,7 @@
 pub mod analytics;
 pub mod backup;
 pub mod columns;
+pub mod comments;
 pub mod likes;
 pub mod migrate;
 pub mod moments;

@@ -1079,6 +1079,11 @@ html[data-mode="dark"] .mode-icon-dark { display: block; }
   text-decoration: none;
 }
 .column-card-posts a:hover { color: var(--red-ink); }
+.column-card-posts .column-card-comments {
+  color: var(--ink-3);
+  font-size: .75rem;
+  white-space: nowrap;
+}
 .column-more {
   display: inline-block;
   margin-top: 10px;
