@@ -1,14 +1,25 @@
 # 寒蝉 Hancic
 
-> 一个简洁、自托管的博客与内容发布系统。单二进制、零外部依赖，Markdown 写作，开箱即用。
+![hancic 演示：前台阅读 → 后台写作](docs/demo/demo.gif)
+
+> 演示动图录自本地演示实例（中性示例数据），不含线上真实内容；实际界面以在线预览 / 自行部署后为准。
+
+**想写个博客，不该先学一套运维。** hancic 把博客系统做成**一个静态二进制 + 一个 SQLite 文件**——`docker run` 起来就能写文章：不用装数据库、不用配反向代理、不用追着框架版本升级。
+
+- **写作**：Markdown（CommonMark + GFM）所见即所得编辑器，支持全屏写作、自动保存
+- **内容形态**：文章、独立页面、说说（动态），可附图片 / 视频
+- **内容组织**：分类、标签、专栏（文章系列合集）
+- **阅读体验**：全文搜索（FTS5）、日历热力图、亮暗主题、移动端响应式
+- **后台**：仪表盘与访问分析、分类/专栏/主题管理、站点设置、备份恢复、Halo 数据迁移
+- **开放**：REST API + MCP Server，可被 AI 工具直接调用
 
 [![Deploy](https://github.com/hancic128/hancic-blog/actions/workflows/deploy.yml/badge.svg)](https://github.com/hancic128/hancic-blog/actions/workflows/deploy.yml)
 
 **在线预览**：<https://hancic.site/>
 
-hancic（寒蝉）用 Rust 编写，以 SQLite 为存储，提供完整的博客能力：文章、说说（类似微博动态）、分类/标签/专栏、全文搜索、主题系统、后台管理与 REST API。后端一次编译为静态二进制，配合 Docker 可轻松部署到任意机器。
+hancic（寒蝉）用 Rust 编写，以 SQLite 为存储，后端一次编译为静态二进制，配合 Docker 可部署到任意机器（NAS / 小主机 / 云服务器都行）。
 
-## ✨ 特性
+## ✨ 完整功能清单
 
 - **写作**：Markdown（CommonMark + GFM 扩展），后台 milkdown 编辑器，支持严格 Markdown 标准、全屏写作、自动保存
 - **内容形态**：文章、独立页面、说说（动态，支持图片/视频附件）
@@ -39,12 +50,11 @@ hancic（寒蝉）用 Rust 编写，以 SQLite 为存储，提供完整的博客
 |---|---|---|
 | 站点名称 | `我的博客`（`config.toml` 的 `site_name` 仅在数据库尚无设置时兜底） | 后台「站点设置」 |
 | 后台密码 | **无预设密码**，首次访问 `/admin/setup` 设置（≥8 位） | `/admin/setup` |
-| 前台主题 | `default`（内置 default / modern / medium 三套） | 后台「主题管理」 |
+| 前台主题 | `default`（内置 default / modern / medium / journal / economist 五套） | 后台「主题管理」 |
 | 导航 | 首页 / 文章 / 专栏 / 轨迹 / 说说 / 关于 | 后台「站点设置」可增删排序、行尾眼睛隐藏某项 |
 | 时区 | `Asia/Shanghai`（阅读统计按该时区自然日分组） | 后台「系统设置」 |
 | 运行配置 | 见 `config.example.toml`（端口 / 数据目录 / 上传限制等） | 复制为 `config.toml` 后按需修改 |
 
-> 界面以在线预览 / 自行部署后实际体验为准，仓库不再附静态截图，保持文档轻量。
 ## 🚀 快速开始
 
 ### 本地构建运行
@@ -75,7 +85,7 @@ docker build -t hancic .
 docker run -d --name hancic -p 8090:8090 -v "$(pwd)/data:/data" hancic
 ```
 
-镜像已内置 `default` / `modern` / `medium` 三套主题，首次启动自动同步到数据目录。
+镜像已内置 `default` / `modern` / `medium` / `journal` / `economist` 五套主题，首次启动自动同步到数据目录。
 
 ### Docker Compose 部署
 
@@ -119,7 +129,7 @@ docker compose build && docker compose up -d
 
 主题系统基于 [Tera](https://keats.github.io/tera/) 模板。每个主题是 `themes/<name>/` 目录，包含 `theme.toml` 元信息、`templates/` 与 `static/`。
 
-- 内置主题：`default`（经典简洁）、`modern`（现代卡片风）、`medium`（第三套自研）
+- 内置主题：`default`（经典简洁）、`modern`（现代卡片风）、`medium`（第三套自研）、`journal`（手记风）、`economist`（财经杂志风）
 - 后台「主题管理」支持在线导入（zip）/卸载/切换
 - 开发新主题请参考 [docs/theme-guide.md](docs/theme-guide.md)
 
