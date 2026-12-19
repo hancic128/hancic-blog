@@ -802,6 +802,9 @@ async fn columns_page(
                 },
             )
             .await?;
+            let refs: Vec<&Post> = items.iter().collect();
+            let comment_counts =
+                crate::services::comments::counts_for_posts(&state.config, &refs).await;
             cards.push(json!({
                 "slug": c.slug,
                 "name": c.name,
@@ -811,6 +814,7 @@ async fn columns_page(
                     "title": p.title,
                     "url": post_url(&base, p),
                     "published_at": p.published_at.map(|d| d.to_rfc3339()),
+                    "comment_count": comment_counts.get(&p.id).copied().unwrap_or(0),
                 })).collect::<Vec<_>>(),
             }));
         }
