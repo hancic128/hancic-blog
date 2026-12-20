@@ -1613,8 +1613,16 @@ body.reading-mode .post-adjacent { display: none; }
 .subscribe-heading { margin: 26px 0 4px; font-family: var(--sans); font-size: .95rem; font-weight: 700; letter-spacing: .02em; }
 .subscribe-page .subscribe-list { list-style: none; margin: 0; padding: 0; }
 .subscribe-page .subscribe-list li { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: .3rem .9rem; padding: .45rem 0; border-bottom: 1px solid var(--rule-2); font-family: var(--sans); font-size: .9rem; }
+.subscribe-page .subscribe-list li > a { color: var(--ink); text-decoration: none; font-weight: 600; }
+.subscribe-page .subscribe-list li > a:hover { color: var(--red-ink); }
 .subscribe-links { white-space: nowrap; color: var(--ink-3); font-size: .8rem; }
-.subscribe-links a { color: var(--red-ink); }
+.subscribe-links a { color: var(--red-ink); text-decoration: none; }
+.subscribe-links a:hover { text-decoration: underline; }
+
+/* 侧栏订阅按钮（最热专栏上方） */
+.side-subscribe { display: flex; align-items: center; justify-content: center; gap: 7px; margin-bottom: 28px; padding: 10px 12px; background: var(--red-box); color: #fff; font-family: var(--sans); font-size: .8125rem; font-weight: 700; letter-spacing: .04em; text-decoration: none; }
+.side-subscribe:hover { background: var(--red-deep); color: #fff; }
+.side-subscribe svg { flex: none; }
 
 .subscribe-notice { margin: 16px 0; padding: 10px 14px; border: 1px solid var(--rule-2); font-family: var(--sans); font-size: .88rem; }
 .subscribe-notice-ok { border-color: var(--red-ink); color: var(--red-ink); }
@@ -1625,3 +1633,7 @@ body.reading-mode .post-adjacent { display: none; }
 .subscribe-agree { display: flex; align-items: center; gap: 6px; font-size: .8rem; color: var(--ink-2); }
 .subscribe-submit { align-self: flex-start; font: inherit; padding: 8px 20px; border: 1px solid var(--red-ink); background: var(--red-ink); color: #fff; cursor: pointer; }
 .subscribe-submit:hover { opacity: .9; }
+.subscribe-scopes { display: flex; flex-direction: column; gap: 6px; padding: 8px 10px; border: 1px solid var(--rule-2); }
+.subscribe-scope { display: flex; align-items: center; gap: 7px; color: var(--ink); font-size: .82rem; cursor: pointer; }
+.subscribe-field .subscribe-scope input[type="checkbox"] { padding: 0; width: auto; margin: 0; accent-color: var(--red-ink); }
+.subscribe-scope input:disabled + span { color: var(--ink-3); opacity: .6; }

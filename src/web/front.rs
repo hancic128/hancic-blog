@@ -13,10 +13,9 @@ use crate::error::{AppError, AppResult};
 use crate::models::{Moment, Post, PostStatus, PostType};
 use crate::services::{likes, moments, posts, settings, stats, subscriptions, taxonomy};
 use crate::{AppState, themes};
-use axum::Form;
 use axum::Router;
 use axum::body::Body;
-use axum::extract::{Path, Query, State};
+use axum::extract::{Path, Query, RawForm, State};
 use axum::http::{HeaderMap, Request, StatusCode, Uri, header};
 use axum::response::{Html, IntoResponse, Response};
 use axum::routing::{get, post};
@@ -968,9 +967,6 @@ async fn tag_page(
         )
         .await?;
         ctx.insert("tag", &json!({ "slug": tag.slug, "name": tag.name }));
-        if let Some(scope) = feed_scope_value(&state.db, "tag", &tag.slug, &tag.name).await? {
-            ctx.insert("feed_scope", &scope);
-        }
         // 该标签下文章的月份，供右侧栏按月份筛选
         let months = posts::month_list_filtered(&state.db, None, Some(&slug)).await?;
         ctx.insert(
@@ -995,11 +991,12 @@ async fn tag_page(
     }
 }
 
-/// 订阅页：列出全站 / 分类 / 专栏 / 标签的 RSS 与 Atom 订阅源（RSS 开启时），
+/// 订阅页：列出全站 / 分类 / 专栏的 RSS 与 Atom 订阅源（RSS 开启时），
 /// 并提供邮件订阅表单（邮件订阅开启时）。两个开关都关闭时 404。
 async fn subscribe_page(
     State(state): State<AppState>,
     Query(query): Query<HashMap<String, String>>,
+    uri: Uri,
 ) -> Response {
     let preview = resolve_preview(&state, &query);
     let out = async {
@@ -1022,7 +1019,27 @@ async fn subscribe_page(
         )
         .await?;
         ctx.insert("feeds", &feeds);
-        let scopes = subscriptions::scope_options(&state.db).await?;
+        // 范围可多选：同名 scope 参数保留全部值（表单回填 / 错误回显）
+        let raw_selected: Vec<String> = parse_pairs(uri.query().unwrap_or(""))
+            .into_iter()
+            .filter(|(k, _)| k == "scope")
+            .map(|(_, v)| v)
+            .collect();
+        let mut selected = subscriptions::normalize_scopes(&raw_selected);
+        if selected.is_empty() {
+            selected.push(subscriptions::SCOPE_ALL.to_string());
+        }
+        let scopes: Vec<Value> = subscriptions::scope_options(&state.db)
+            .await?
+            .into_iter()
+            .map(|mut s| {
+                let checked = s["value"]
+                    .as_str()
+                    .is_some_and(|v| selected.iter().any(|sel| sel == v));
+                s["selected"] = json!(checked);
+                s
+            })
+            .collect();
         ctx.insert("sub_scopes", &scopes);
         let notice_key = query.get("notice").map(String::as_str).unwrap_or("");
         let notice = match notice_key {
@@ -1043,12 +1060,6 @@ async fn subscribe_page(
             "sub_email",
             query.get("email").map(String::as_str).unwrap_or(""),
         );
-        let selected_scope = query
-            .get("scope")
-            .map(String::as_str)
-            .filter(|s| !s.is_empty())
-            .unwrap_or(subscriptions::SCOPE_ALL);
-        ctx.insert("sub_scope", selected_scope);
         Ok::<_, AppError>(ctx)
     }
     .await;
@@ -1056,6 +1067,13 @@ async fn subscribe_page(
         Ok(ctx) => render(&state, "subscribe.html", &ctx, preview.as_deref()).await,
         Err(e) => render_error(&state, e).await,
     }
+}
+
+/// 解析 URL 编码的 query / 表单串为键值对列表（保留同名多值）。
+fn parse_pairs(raw: &str) -> Vec<(String, String)> {
+    form_urlencoded::parse(raw.as_bytes())
+        .map(|(k, v)| (k.into_owned(), v.into_owned()))
+        .collect()
 }
 
 /// 302 重定向（与后台 redirect 同约定：测试与浏览器都按 FOUND 处理）。
@@ -1068,23 +1086,25 @@ fn subscribe_redirect(base: &str, query: &str) -> Response {
     redirect_found(format!("{base}/subscribe?{query}"))
 }
 
-/// 提交邮件订阅：校验 → 写入 pending 并发送确认邮件 → 重定向回订阅页提示。
-async fn subscribe_email(
-    State(state): State<AppState>,
-    Form(form): Form<HashMap<String, String>>,
-) -> Response {
+/// 提交邮件订阅（范围可多选）：校验 → 写入 pending 并发送确认邮件 → 重定向回订阅页提示。
+async fn subscribe_email(State(state): State<AppState>, RawForm(body): RawForm) -> Response {
     let base = &state.config.base_path;
-    let email = form.get("email").cloned().unwrap_or_default();
-    let scope = form
-        .get("scope")
-        .cloned()
-        .filter(|s| !s.trim().is_empty())
-        .unwrap_or_else(|| subscriptions::SCOPE_ALL.to_string());
-    let agree = form
-        .get("agree")
-        .map(|v| matches!(v.as_str(), "1" | "on" | "true" | "yes"))
-        .unwrap_or(false);
-    match subscriptions::public_subscribe(&state.db, &state.config, &email, &scope, agree).await {
+    let pairs = parse_pairs(&String::from_utf8_lossy(&body));
+    let first = |key: &str| {
+        pairs
+            .iter()
+            .find(|(k, _)| k == key)
+            .map(|(_, v)| v.clone())
+            .unwrap_or_default()
+    };
+    let email = first("email");
+    let scopes: Vec<String> = pairs
+        .iter()
+        .filter(|(k, _)| k == "scope")
+        .map(|(_, v)| v.clone())
+        .collect();
+    let agree = matches!(first("agree").as_str(), "1" | "on" | "true" | "yes");
+    match subscriptions::public_subscribe(&state.db, &state.config, &email, &scopes, agree).await {
         Ok(subscriptions::SubscribeOutcome::ConfirmationSent) => {
             subscribe_redirect(base, "notice=check_email")
         }
@@ -1093,12 +1113,18 @@ async fn subscribe_email(
         }
         Err(err) => {
             tracing::debug!("邮件订阅提交失败: {err}");
-            let loc = format!(
-                "{base}/subscribe?error={}&email={}&scope={}",
+            let mut selected = subscriptions::normalize_scopes(&scopes);
+            if selected.is_empty() {
+                selected.push(subscriptions::SCOPE_ALL.to_string());
+            }
+            let mut loc = format!(
+                "{base}/subscribe?error={}&email={}",
                 urlencode_q(&err),
-                urlencode_q(email.trim()),
-                urlencode_q(&scope)
+                urlencode_q(email.trim())
             );
+            for scope in &selected {
+                loc.push_str(&format!("&scope={}", urlencode_q(scope)));
+            }
             redirect_found(loc)
         }
     }

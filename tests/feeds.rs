@@ -257,13 +257,17 @@ async fn feeds_are_scoped_and_only_include_published_posts() {
         )
     );
 
-    // 标签（slug 即标签名）
-    let (status, _, body) = get(&app, "/tag/rust/atom.xml").await;
+    // 标签订阅已移除：不再提供标签订阅源，订阅页也不再列出标签
+    for uri in ["/tag/rust/feed.xml", "/tag/rust/atom.xml"] {
+        let (status, _, _) = get(&app, uri).await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "{uri} 应 404");
+    }
+    let (status, _, html) = get(&app, "/subscribe").await;
     assert_eq!(status, StatusCode::OK);
-    assert!(body.contains("技术专栏文章"));
-    assert!(!body.contains("户外分类文章"));
-    assert!(body.contains("<title>我的博客 · 标签：rust</title>"));
-    assert!(body.contains("<id>https://example.test/tag/rust/atom.xml</id>"));
+    assert!(
+        !html.contains("/tag/rust/feed.xml"),
+        "订阅页不应再列出标签订阅"
+    );
 }
 
 #[tokio::test]
@@ -319,6 +323,12 @@ async fn rss_toggle_hides_theme_entries_and_disables_feeds() {
         "<link rel=\"alternate\" type=\"application/atom+xml\" title=\"我的博客 · Atom\" href=\"/atom.xml\">"
     ));
     assert!(html.contains("href=\"/subscribe\""), "页脚应有订阅入口");
+    // 首页右侧栏在「最热专栏」上方有订阅按钮
+    let side_pos = html
+        .find("class=\"side-subscribe\"")
+        .expect("首页应有侧栏订阅按钮");
+    let card_pos = html.find("class=\"side-card\"").expect("首页应有侧栏卡片");
+    assert!(side_pos < card_pos, "订阅按钮应在侧栏卡片（最热专栏）上方");
 
     // 分类页额外给出该分类的订阅源
     let (status, _, html) = get(&app, "/category/tech").await;
@@ -332,8 +342,11 @@ async fn rss_toggle_hides_theme_entries_and_disables_feeds() {
     assert!(html.contains("https://example.test/feed.xml"));
     assert!(html.contains("https://example.test/atom.xml"));
     assert!(html.contains("https://example.test/category/tech/feed.xml"));
-    assert!(html.contains("https://example.test/tag/rust/feed.xml"));
     assert!(html.contains("https://example.test/category/tech"));
+    assert!(
+        !html.contains("https://example.test/tag/rust/feed.xml"),
+        "订阅页不应再列出标签订阅"
+    );
 
     // 关闭总开关
     settings::set(&pool, "rss_enabled", "0").await.unwrap();
@@ -343,7 +356,6 @@ async fn rss_toggle_hides_theme_entries_and_disables_feeds() {
         "/atom.xml",
         "/category/tech/feed.xml",
         "/category/tech/atom.xml",
-        "/tag/rust/feed.xml",
         "/subscribe",
     ] {
         let (status, _, _) = get(&app, uri).await;
@@ -358,7 +370,11 @@ async fn rss_toggle_hides_theme_entries_and_disables_feeds() {
     );
     assert!(
         !html.contains("href=\"/subscribe\""),
-        "关闭后不应渲染页脚订阅入口"
+        "关闭后不应渲染页脚与侧栏订阅入口"
+    );
+    assert!(
+        !html.contains("side-subscribe"),
+        "关闭后不应渲染侧栏订阅按钮"
     );
     let (status, _, html) = get(&app, "/category/tech").await;
     assert_eq!(status, StatusCode::OK);

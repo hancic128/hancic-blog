@@ -1,4 +1,4 @@
-//! 文章订阅源：RSS 2.0 / Atom 1.0（全站 + 分类 / 专栏 / 标签）。
+//! 文章订阅源：RSS 2.0 / Atom 1.0（全站 + 分类 / 专栏）。
 //!
 //! 总开关：`settings.rss_enabled`（后台「站点设置 → 订阅」，默认 `"1"` 开启）。
 //! 关闭时所有订阅源一律 404，主题也不渲染订阅入口。
@@ -31,7 +31,7 @@ pub async fn feed_enabled(db: &Db) -> AppResult<bool> {
     ))
 }
 
-/// 订阅源路由（由 `front::routes` 合并）：全站 + 分类 / 专栏 / 标签，各有 RSS 与 Atom。
+/// 订阅源路由（由 `front::routes` 合并）：全站 + 分类 / 专栏，各有 RSS 与 Atom。
 pub fn routes() -> Router<AppState> {
     Router::new()
         .route("/feed.xml", get(feed_all_rss))
@@ -40,8 +40,6 @@ pub fn routes() -> Router<AppState> {
         .route("/category/{slug}/atom.xml", get(feed_category_atom))
         .route("/column/{slug}/feed.xml", get(feed_column_rss))
         .route("/column/{slug}/atom.xml", get(feed_column_atom))
-        .route("/tag/{slug}/feed.xml", get(feed_tag_rss))
-        .route("/tag/{slug}/atom.xml", get(feed_tag_atom))
 }
 
 // ---------- handlers ----------
@@ -70,14 +68,6 @@ async fn feed_column_atom(State(state): State<AppState>, Path(slug): Path<String
     respond(&state, Scope::Column(slug), Format::Atom).await
 }
 
-async fn feed_tag_rss(State(state): State<AppState>, Path(slug): Path<String>) -> Response {
-    respond(&state, Scope::Tag(slug), Format::Rss).await
-}
-
-async fn feed_tag_atom(State(state): State<AppState>, Path(slug): Path<String>) -> Response {
-    respond(&state, Scope::Tag(slug), Format::Atom).await
-}
-
 // ---------- 订阅范围与输出 ----------
 
 #[derive(Clone, Copy)]
@@ -90,7 +80,6 @@ enum Scope {
     All,
     Category(String),
     Column(String),
-    Tag(String),
 }
 
 /// 一个订阅源的全部渲染信息（标题 / 链接 / 筛选条件）。
@@ -105,7 +94,6 @@ struct Target {
     public_base: String,
     category_slug: Option<String>,
     column_slug: Option<String>,
-    tag_slug: Option<String>,
 }
 
 async fn respond(state: &AppState, scope: Scope, format: Format) -> Response {
@@ -128,7 +116,7 @@ async fn build_response(state: &AppState, scope: Scope, format: Format) -> AppRe
             status: Some(PostStatus::Published),
             post_type: Some(PostType::Post),
             category_slug: target.category_slug.clone(),
-            tag_slug: target.tag_slug.clone(),
+            tag_slug: None,
             column_slug: target.column_slug.clone(),
             month: None,
             sort: Some(posts::PostSort {
@@ -206,7 +194,6 @@ async fn build_target(state: &AppState, scope: &Scope) -> AppResult<Option<Targe
             public_base,
             category_slug: None,
             column_slug: None,
-            tag_slug: None,
         },
         Scope::Category(slug) => {
             let Some(cat) = taxonomy::get_category_by_slug(&state.db, slug).await? else {
@@ -222,7 +209,6 @@ async fn build_target(state: &AppState, scope: &Scope) -> AppResult<Option<Targe
                 public_base,
                 category_slug: Some(cat.slug),
                 column_slug: None,
-                tag_slug: None,
             }
         }
         Scope::Column(slug) => {
@@ -239,28 +225,6 @@ async fn build_target(state: &AppState, scope: &Scope) -> AppResult<Option<Targe
                 public_base,
                 category_slug: None,
                 column_slug: Some(col.slug),
-                tag_slug: None,
-            }
-        }
-        Scope::Tag(slug) => {
-            let Some(tag) = taxonomy::list_tags(&state.db)
-                .await?
-                .into_iter()
-                .find(|t| t.slug == *slug)
-            else {
-                return Ok(None);
-            };
-            Target {
-                site_name: site_name.clone(),
-                title: format!("{site_name} · 标签：{}", tag.name),
-                description: format!("标签「{}」的文章更新", tag.name),
-                home_url: url(&format!("/tag/{}", tag.slug)),
-                rss_url: url(&format!("/tag/{}/feed.xml", tag.slug)),
-                atom_url: url(&format!("/tag/{}/atom.xml", tag.slug)),
-                public_base,
-                category_slug: None,
-                column_slug: None,
-                tag_slug: Some(tag.slug),
             }
         }
     };
@@ -445,7 +409,7 @@ fn cdata(s: &str) -> String {
     format!("<![CDATA[{}]]>", s.replace("]]>", "]]]]><![CDATA[>"))
 }
 
-/// 订阅页（`/subscribe`）的上下文数据：全站 + 分类 / 专栏 / 标签的订阅源链接。
+/// 订阅页（`/subscribe`）的上下文数据：全站 + 分类 / 专栏的订阅源链接。
 /// 开关（[`feed_enabled`]）由调用方先行校验（关闭时页面 404）。
 pub async fn subscribe_feeds_context(
     db: &Db,
@@ -457,7 +421,6 @@ pub async fn subscribe_feeds_context(
     let abs = |path: &str| format!("{origin}{base}{path}");
     let categories = taxonomy::list_categories(db).await?;
     let columns = columns::list_columns(db).await?;
-    let tags = taxonomy::list_tags(db).await?;
     Ok(json!({
         "all": {
             "rss": abs("/feed.xml"),
@@ -474,12 +437,6 @@ pub async fn subscribe_feeds_context(
             "page": abs(&format!("/column/{}", c.slug)),
             "rss": abs(&format!("/column/{}/feed.xml", c.slug)),
             "atom": abs(&format!("/column/{}/atom.xml", c.slug)),
-        })).collect::<Vec<_>>(),
-        "tags": tags.iter().map(|t| json!({
-            "name": t.name,
-            "page": abs(&format!("/tag/{}", t.slug)),
-            "rss": abs(&format!("/tag/{}/feed.xml", t.slug)),
-            "atom": abs(&format!("/tag/{}/atom.xml", t.slug)),
         })).collect::<Vec<_>>(),
     }))
 }
