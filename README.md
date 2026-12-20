@@ -176,6 +176,20 @@ docker compose build && docker compose up -d
   每日发送上限按站点时区自然日计数），后台可查看订阅者与发送记录。
 - AccessKey Secret 只写不回显：后台表单留空表示保持原值；`GET /api/settings` 与
   `PATCH /api/settings` 响应中该字段脱敏为 `********`。
+- **腾讯云 SES 模板**：账号未开通「自定义发送内容」权限时只能用审核通过的模板发信。
+  在腾讯云 SES 控制台（地域须与 `email_region` 一致）分别创建并审核通过三个模板，
+  再把模板 ID 填到后台「订阅管理」的「订阅确认模板 ID / 新文章通知模板 ID / 测试邮件模板 ID」
+  （`settings.email_template_confirm` / `email_template_notify` / `email_template_test`）。
+  模板里的链接须写站点固定域名，变量名必须与下表一致（`{{ }}` 为模板变量）：
+
+  | 模板 | 变量 | 固定链接（按实际站点域名替换） |
+  |---|---|---|
+  | 订阅确认 | `site` `label` `token` | `https://blog.hancic.site/subscribe/confirm?token={{token}}` |
+  | 新文章通知 | `site` `label` `title` `summary` `uuid` `unsubscribe_token` | `https://blog.hancic.site/post/{{uuid}}`、`https://blog.hancic.site/subscribe/unsubscribe?token={{unsubscribe_token}}` |
+  | 测试邮件 | `site` | — |
+
+  腾讯云 `TemplateData` 总长上限 800 字节，程序会自动截断 `summary` / `title` / `label` / `site`
+  保证不超限；三项留空时按 Simple 直发（需账号具备自定义发送权限）。阿里云 DirectMail 不使用这三项。
 
 ## 🎨 主题
 
