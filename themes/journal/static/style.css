@@ -368,9 +368,10 @@ button, a, [role="button"], label { cursor: pointer; }
 
 /* ---------- 热力图（发布日历） ---------- */
 .heatmap-section { margin-bottom: 1rem; }
-/* 日历格宽随容器等比增长，双栏满宽下单格会过大；上限 860px 保持原设计尺度 */
-.heatmap { display: flex; gap: 3px; padding-bottom: 4px; max-width: 860px; }
-.heatmap-col { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+/* 日历格宽随容器等比增长，双栏满宽下单格会过大；上限 860px 保持原设计尺度。
+   53 列（近 1 年）：窄屏横向滚动，保证格子不小于 6px */
+.heatmap { display: flex; gap: 3px; padding-bottom: 4px; max-width: 860px; overflow-x: auto; }
+.heatmap-col { flex: 1 1 0; min-width: 6px; display: flex; flex-direction: column; gap: 3px; }
 .heat-cell {
   width: 100%;
   aspect-ratio: 1 / 1;
@@ -1268,3 +1269,10 @@ html[data-mode="dark"] .md-body .hljs-bullet { color: #d2a8ff; }
 .md-body { font-size: 1rem; line-height: 1.9; }
 .md-body h2 { padding-bottom: .35rem; border-bottom: 1px solid var(--border); }
 .md-body pre { border-radius: var(--radius); }
+
+/* ---------- 评论区（remark42，后台「站点设置 → 评论」总开关控制） ---------- */
+.post-comments { margin-top: 2.5rem; padding-top: 1.5rem; border-top: 1px solid var(--border); }
+.post-comments-title { margin: 0 0 1rem; font-size: 1.1rem; }
+.post-comments #remark42 { min-height: 120px; }
+.column-card-comments { color: var(--muted); font-size: .8rem; white-space: nowrap; }
+@media print { .post-comments { display: none; } }

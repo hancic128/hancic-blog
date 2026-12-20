@@ -608,7 +608,7 @@ async fn fill_dashboard(
     ctx.insert("ranking_likes_href", &ranking_href(query, "likes"));
     let top_refs: Vec<&crate::models::Post> = top.iter().map(|(p, _)| p).collect();
     let comment_counts =
-        crate::services::comments::counts_for_posts(&state.config, &top_refs).await;
+        crate::services::comments::counts_for_posts(&state.db, &state.config, &top_refs).await;
     ctx.insert(
         "posts",
         &top.iter()

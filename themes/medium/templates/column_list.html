@@ -14,7 +14,7 @@
         {% if c.posts %}
         <ul class="column-card-posts">
           {% for p in c.posts %}
-          <li><a href="{{ p.url }}">{{ p.title }}</a></li>
+          <li><a href="{{ p.url }}">{{ p.title }}</a>{% if site.comments.enabled %}<span class="column-card-comments"> · {{ p.comment_count }} 评论</span>{% endif %}</li>
           {% endfor %}
         </ul>
         <a class="column-more" href="{{ base_path }}/column/{{ c.slug }}">查看全部文章 →</a>

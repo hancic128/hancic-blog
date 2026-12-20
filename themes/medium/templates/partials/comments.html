@@ -1,0 +1,97 @@
+{# 评论区（remark42）：由后台「站点设置 → 评论」总开关控制（site.comments.enabled），
+   宿主地址 + site_id 由部署配置（SITE_URL / COMMENTS_SITE_ID）注入 site.comments。
+   线程 URL 用 remark42 默认的 window.location.origin + pathname：不能依赖 canonical URL
+   （线上 remark42 的 site_url 是占位符），文章路由最终 301 到 /post/{uuid}，路径稳定。
+   主题：remark42 的 "auto" 只看系统 prefers-color-scheme；博客亮暗还受本地设置
+   （localStorage: hancic-theme）和 html[data-mode] 控制，显式同步避免文字融进背景。 #}
+{% if site.comments.enabled %}
+<section class="post-comments" id="comments" aria-label="评论">
+  <h2 class="post-comments-title">评论</h2>
+  <div id="remark42" data-host="{{ site.comments.host }}" data-site="{{ site.comments.site_id }}">评论加载中…</div>
+  <script>
+    (function () {
+      function hancicRemarkTheme() {
+        var saved = null;
+        try { saved = localStorage.getItem("hancic-theme"); } catch (e) { saved = null; }
+        var mode = (saved === "light" || saved === "dark" || saved === "auto")
+          ? saved
+          : (document.documentElement.getAttribute("data-mode") || "auto");
+        if (mode === "light" || mode === "dark") return mode;
+        return (window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches)
+          ? "dark" : "light";
+      }
+      var root = document.getElementById("remark42");
+      if (!root || !root.dataset.host || !root.dataset.site) return;
+      var remark_config = {
+        host: root.dataset.host,
+        site_id: root.dataset.site,
+        components: ["embed"],
+        locale: "zh",
+        theme: hancicRemarkTheme(),
+        no_footer: true,
+        show_email_subscription: false,
+        show_rss_subscription: false,
+        simple_view: false,
+        // 颜色取自 medium 主题亮色令牌（--accent/--bg/--fg/--muted/--border/--code-bg）
+        custom_properties: {
+          "--font-family": "-apple-system, 'PingFang SC', 'Hiragino Sans GB', 'Noto Sans SC', 'Microsoft YaHei', sans-serif",
+          "--primary-color": "26, 137, 23",
+          "--primary-brighter-color": "15, 122, 13",
+          "--link-color": "26, 137, 23",
+          "--link-hover-color": "15, 122, 13",
+          "--primary-text-color": "36, 36, 36",
+          "--secondary-text-color": "117, 117, 117",
+          "--lighter-text-color": "117, 117, 117",
+          "--deactivated-color": "117, 117, 117",
+          "--primary-background-color": "255, 255, 255",
+          "--secondary-background-color": "247, 247, 247",
+          "--highlight-color": "247, 247, 247",
+          "--line-color": "230, 230, 230",
+          "--line-brighter-color": "230, 230, 230"
+        },
+        custom_properties_dark: {
+          "--primary-color": "61, 163, 58",
+          "--primary-brighter-color": "92, 184, 92",
+          "--link-color": "61, 163, 58",
+          "--link-hover-color": "92, 184, 92",
+          "--primary-text-color": "231, 231, 231",
+          "--secondary-text-color": "154, 154, 154",
+          "--lighter-text-color": "154, 154, 154",
+          "--deactivated-color": "154, 154, 154",
+          "--primary-background-color": "15, 15, 16",
+          "--secondary-background-color": "20, 20, 20",
+          "--highlight-color": "20, 20, 20",
+          "--line-color": "38, 38, 38",
+          "--line-brighter-color": "38, 38, 38"
+        }
+      };
+      window.remark_config = remark_config;
+      function sync() {
+        if (window.REMARK42 && typeof window.REMARK42.changeTheme === "function") {
+          window.REMARK42.changeTheme(hancicRemarkTheme());
+        }
+      }
+      // 博客主题切换（main.js）只改 html[data-mode]；监听它 + 系统偏好变化。
+      if (window.MutationObserver) {
+        new MutationObserver(sync).observe(document.documentElement, {
+          attributes: true,
+          attributeFilter: ["data-mode"]
+        });
+      }
+      if (window.matchMedia) {
+        var mq = window.matchMedia("(prefers-color-scheme: dark)");
+        if (mq.addEventListener) mq.addEventListener("change", sync);
+        else if (mq.addListener) mq.addListener(sync);
+      }
+      !function (e, n) {
+        for (var o = 0; o < e.length; o++) {
+          var r = n.createElement("script"), d = n.head || n.body;
+          r.type = "module"; r.async = true; r.defer = true;
+          r.src = remark_config.host + "/web/" + e[o] + ".mjs";
+          d.appendChild(r);
+        }
+      }(remark_config.components || ["embed"], document);
+    })();
+  </script>
+</section>
+{% endif %}

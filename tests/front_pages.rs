@@ -902,3 +902,59 @@ async fn archives_month_filter_lists_only_that_month() {
     assert!(html.contains("当月文章"));
     assert!(!html.contains("异月文章"), "其他月份文章不应出现");
 }
+
+/// 首页发布日历为近 1 年（53 列 × 7 行，周日对齐）。
+#[tokio::test]
+async fn homepage_calendar_covers_one_year() {
+    let (app, _pool) = test_app("front-calendar-year").await;
+    let (status, html) = get_html(&app, "/").await;
+    assert_eq!(status, StatusCode::OK);
+    let cols = html.matches("class=\"heatmap-col\"").count();
+    assert_eq!(cols, 53, "发布日历应为 53 列（近一年）");
+    assert!(html.contains("近一年"), "日历标题应标注近一年");
+    assert!(!html.contains("近半年"), "不应再出现近半年文案");
+}
+
+/// 评论总开关：后台 settings.comments_enabled 控制评论区与评论数的渲染。
+#[tokio::test]
+async fn post_comments_follow_admin_toggle() {
+    let mut cfg = common::test_config("front-comments");
+    cfg.comments_site_id = "example.test".into();
+    common::copy_recursive(
+        &format!("{}/themes", env!("CARGO_MANIFEST_DIR")),
+        &cfg.data_dir.join("themes"),
+    );
+    let pool = db::init(&cfg.data_dir).await.unwrap();
+    let app = hancic::app(cfg).await.unwrap();
+    let id = create_published_post(&pool, "评论测试文章", None, vec![]).await;
+    let post = posts::get_post(&pool, id).await.unwrap().unwrap();
+    let url = format!("/post/{}", post.uuid);
+
+    // 默认关闭：详情页不渲染评论区与评论数，列表页也不显示评论数
+    let (status, html) = get_html(&app, &url).await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(
+        !html.contains("id=\"remark42\""),
+        "评论关闭时不应渲染评论组件"
+    );
+    assert!(!html.contains(" 评论"), "评论关闭时不应显示评论数");
+    let (status, html) = get_html(&app, "/").await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(!html.contains(" 评论"), "列表页评论关闭时不应显示评论数");
+
+    // 打开总开关：详情页出现 remark42 容器（宿主取自 site_url 源 + /comments）
+    hancic::services::settings::set(&pool, "comments_enabled", "1")
+        .await
+        .unwrap();
+    let (status, html) = get_html(&app, &url).await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(html.contains("id=\"remark42\""), "开启后应渲染评论组件");
+    assert!(
+        html.contains("data-host=\"https://example.test/comments\""),
+        "评论宿主应由 site_url 派生"
+    );
+    assert!(html.contains("data-site=\"example.test\""));
+    let (status, html) = get_html(&app, "/").await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(html.contains(" 评论"), "开启后列表页应显示评论数");
+}

@@ -139,7 +139,7 @@ pub async fn list(
         categories.iter().map(|c| (c.id, c.name.clone())).collect();
 
     let (mut ctx, _csrf) = super::base_ctx(&state, &session, uri.path()).await;
-    let posts_value = post_list_value(&state.config, &items, &cat_names).await;
+    let posts_value = post_list_value(&state.db, &state.config, &items, &cat_names).await;
     ctx.insert("posts", &posts_value);
     ctx.insert("total", &total);
     ctx.insert("page", &page);
@@ -162,12 +162,13 @@ pub async fn list(
 /// 列表行 JSON：category 显示名由 Rust 侧查表拼好，模板无需再按 id 索引。
 /// 评论数来自 remark42 公共计数接口（批量查询；失败时回落为 0，不阻塞列表）。
 async fn post_list_value(
+    db: &Db,
     config: &crate::config::Config,
     items: &[Post],
     cat_names: &HashMap<i64, String>,
 ) -> Value {
     let refs: Vec<&Post> = items.iter().collect();
-    let comment_counts = crate::services::comments::counts_for_posts(config, &refs).await;
+    let comment_counts = crate::services::comments::counts_for_posts(db, config, &refs).await;
     json!(
         items
             .iter()

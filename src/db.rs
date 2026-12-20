@@ -407,6 +407,8 @@ async fn seed_default_settings(pool: &Db) -> Result<(), sqlx::Error> {
         ("social_logos", r#"{}"#),
         // 前台日期展示格式：datetime = YYYY-MM-DD HH:MM（默认）/ date = 仅日期
         ("date_format", "datetime"),
+        // 文章评论总开关（后台「站点设置」）：0 = 关闭（默认），1 = 开启
+        ("comments_enabled", "0"),
     ];
     for (k, v) in defaults {
         sqlx::query("INSERT OR IGNORE INTO settings(key, value) VALUES (?, ?)")

@@ -8,9 +8,9 @@
 
 mod common;
 
+use axum::Json;
 use axum::Router;
 use axum::extract::{OriginalUri, State};
-use axum::Json;
 use axum::routing::{get, post};
 use hancic::models::{PostStatus, PostType};
 use hancic::services::posts::{self, NewPost};
@@ -28,10 +28,7 @@ async fn mock_counts(
     OriginalUri(uri): OriginalUri,
     Json(urls): Json<Vec<String>>,
 ) -> Json<Vec<Value>> {
-    st.calls
-        .lock()
-        .unwrap()
-        .push(format!("POST {uri}"));
+    st.calls.lock().unwrap().push(format!("POST {uri}"));
     *st.urls.lock().unwrap() = urls.clone();
     Json(
         urls.iter()
@@ -78,8 +75,12 @@ async fn comment_counts_use_post_thread_url() {
     .unwrap();
     cfg.comments_api_url = format!("http://{mock_addr}");
     cfg.comments_site_id = "site-test".into();
+    // 评论总开关默认关闭（comments_enabled=0），需显式开启才会请求 remark42
+    hancic::services::settings::set(&pool, "comments_enabled", "1")
+        .await
+        .unwrap();
 
-    let counts = hancic::services::comments::counts_for_posts(&cfg, &[&post]).await;
+    let counts = hancic::services::comments::counts_for_posts(&pool, &cfg, &[&post]).await;
     assert_eq!(counts.get(&post.id), Some(&7), "批量计数应映射回 Post.id");
 
     let expected_url = format!("https://example.test/post/{}", post.uuid);
@@ -98,7 +99,7 @@ async fn comment_counts_use_post_thread_url() {
     );
 
     assert_eq!(
-        hancic::services::comments::count_for_post(&cfg, &post).await,
+        hancic::services::comments::count_for_post(&pool, &cfg, &post).await,
         7,
         "单篇计数应解析 count"
     );
@@ -109,6 +110,55 @@ async fn comment_counts_use_post_thread_url() {
                 && c.contains(&url_encode(&expected_url))
         }),
         "单篇计数应带编码后的线程 URL: {calls:?}"
+    );
+}
+
+#[tokio::test]
+async fn comment_counts_disabled_skips_remark42() {
+    let state = Mock::default();
+    let app = Router::new()
+        .route("/api/v1/counts", post(mock_counts))
+        .route("/api/v1/count", get(mock_count))
+        .with_state(state.clone());
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let mock_addr = listener.local_addr().unwrap();
+    tokio::spawn(async move {
+        axum::serve(listener, app).await.unwrap();
+    });
+
+    let mut cfg = common::test_config("comments-counts-disabled");
+    let pool = hancic::db::init(&cfg.data_dir).await.unwrap();
+    let post = posts::create_post(
+        &pool,
+        NewPost {
+            title: "评论关闭测试".into(),
+            content_md: "正文".into(),
+            excerpt: None,
+            slug: None,
+            status: PostStatus::Published,
+            post_type: PostType::Post,
+            category_id: None,
+            column_id: None,
+            tags: vec![],
+        },
+    )
+    .await
+    .unwrap();
+    cfg.comments_api_url = format!("http://{mock_addr}");
+    cfg.comments_site_id = "site-test".into();
+    // 不开启 comments_enabled：默认 0，计数一律 0 且不请求 remark42
+    assert!(!hancic::services::comments::enabled(&pool).await);
+
+    let counts = hancic::services::comments::counts_for_posts(&pool, &cfg, &[&post]).await;
+    assert_eq!(counts.get(&post.id), Some(&0));
+    assert_eq!(
+        hancic::services::comments::count_for_post(&pool, &cfg, &post).await,
+        0
+    );
+    assert!(
+        state.calls.lock().unwrap().is_empty(),
+        "关闭时应跳过 remark42 请求: {:?}",
+        state.calls.lock().unwrap()
     );
 }
 

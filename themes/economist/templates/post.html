@@ -19,7 +19,7 @@
             <span class="meta-item"><span class="meta-key">更新</span><time datetime="{{ post.updated_at }}" title="更新时间">{{ post.updated_at | date(fmt=site.date_format) }}</time></span>
             {% endif %}
             <span class="meta-item"><span class="meta-key">阅读</span><span>{{ post.views }}</span></span>
-            <span class="meta-item"><span class="meta-key">评论</span><span>{{ comment_count }}</span></span>
+            {% if site.comments.enabled %}<span class="meta-item"><span class="meta-key">评论</span><span>{{ comment_count }}</span></span>{% endif %}
             {% if word_count %}
             <span class="meta-item"><span class="meta-key">篇幅</span><span>{{ word_count }} 字 · {{ read_minutes }} 分钟</span></span>
             {% endif %}
@@ -57,103 +57,7 @@
       {% endif %}
     </article>
 
-    {# 评论系统（remark42）：**按文章白名单开放** —— 只对列出的 post.id 渲染评论框，
-       其它文章一律不出现（验证期只在单篇开；"不被打扰"的前提是一直审）。 #}
-    {% if post.id == 202 %}
-    <section class="post-comments" id="comments" aria-label="评论">
-      <h2 class="post-comments-title">评论</h2>
-      <div id="remark42">评论加载中…</div>
-      <script>
-        // 评论系统由同域子路径 /comments/ 提供（remark42，跑在 gz）。
-        // 用子路径而非独立子域：同源 → 无第三方 cookie 问题（登录态不掉）。
-        // 线程 URL 用 remark42 默认的 window.location.origin + pathname：
-        // **不能用 share.canonical_url** —— 线上 config.toml 的 site_url 仍是
-        // 占位符 https://your-domain.example，canonical 会指到错误域名，
-        // 评论线程就被绑死在那里。文章路由最终都会 301 到 /post/{uuid}，路径稳定。
-        //
-        // 主题：remark42 的 "auto" 只看系统 prefers-color-scheme；博客的亮暗还受
-        // 本地设置（localStorage: hancic-theme）和 data-mode 控制。不同步时会出现
-        // 「亮底浅字 / 暗底深字」——评论文字与博客背景融在一起。这里显式按博客
-        // 当前生效模式给 light/dark，并在切换时调用 REMARK42.changeTheme 同步。
-        function hancicRemarkTheme() {
-          var saved = null;
-          try { saved = localStorage.getItem("hancic-theme"); } catch (e) { saved = null; }
-          var mode = (saved === "light" || saved === "dark" || saved === "auto")
-            ? saved
-            : (document.documentElement.getAttribute("data-mode") || "auto");
-          if (mode === "light" || mode === "dark") return mode;
-          return (window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches)
-            ? "dark" : "light";
-        }
-        var remark_config = {
-          host: "https://blog.hancic.site/comments",
-          site_id: "blog.hancic.site",
-          components: ["embed"],
-          locale: "zh",
-          theme: hancicRemarkTheme(),
-          no_footer: true,
-          show_email_subscription: false,
-          show_rss_subscription: false,
-          simple_view: false,
-          // 颜色取自 economist 主题的亮色令牌（--paper/--ink/--ink-2/--ink-3/--red*），
-          // 否则 remark42 默认纯白底 + #262626 字，与博客纸色/墨色对不上。
-          custom_properties: {
-            "--font-family": "Georgia, 'Times New Roman', 'Songti SC', 'SimSun', serif",
-            "--primary-color": "179, 18, 12",
-            "--primary-brighter-color": "227, 18, 11",
-            "--link-color": "179, 18, 12",
-            "--link-hover-color": "227, 18, 11",
-            "--primary-text-color": "26, 24, 21",
-            "--secondary-text-color": "69, 64, 58",
-            "--lighter-text-color": "107, 100, 89",
-            "--deactivated-color": "107, 100, 89",
-            "--primary-background-color": "251, 250, 247",
-            "--secondary-background-color": "242, 238, 230",
-            "--highlight-color": "242, 238, 230",
-            "--line-color": "217, 211, 199",
-            "--line-brighter-color": "217, 211, 199",
-          },
-          custom_properties_dark: {
-            "--primary-color": "255, 75, 62",
-            "--primary-brighter-color": "255, 106, 94",
-            "--link-color": "255, 106, 94",
-            "--link-hover-color": "255, 106, 94",
-            "--primary-text-color": "236, 231, 221",
-            "--secondary-text-color": "189, 182, 169",
-            "--lighter-text-color": "142, 135, 122",
-            "--deactivated-color": "142, 135, 122",
-            "--primary-background-color": "20, 18, 15",
-            "--secondary-background-color": "29, 26, 22",
-            "--highlight-color": "29, 26, 22",
-            "--line-color": "58, 53, 45",
-            "--line-brighter-color": "58, 53, 45",
-          },
-        };
-        (function () {
-          function sync() {
-            if (window.REMARK42 && typeof window.REMARK42.changeTheme === "function") {
-              window.REMARK42.changeTheme(hancicRemarkTheme());
-            }
-          }
-          // 博客主题按钮（main.js）只改 html[data-mode]；监听它 + 系统偏好变化。
-          if (window.MutationObserver) {
-            new MutationObserver(sync).observe(document.documentElement, {
-              attributes: true,
-              attributeFilter: ["data-mode"],
-            });
-          }
-          if (window.matchMedia) {
-            var mq = window.matchMedia("(prefers-color-scheme: dark)");
-            if (mq.addEventListener) mq.addEventListener("change", sync);
-            else if (mq.addListener) mq.addListener(sync);
-          }
-        })();
-      </script>
-      <script>
-        !function(e,n){for(var o=0;o<e.length;o++){var r=n.createElement("script"),d=n.head||n.body;r.type="module",r.async=!0,r.defer=!0,r.src=remark_config.host+"/web/"+e[o]+".mjs",d.appendChild(r)}}(remark_config.components||["embed"],document);
-      </script>
-    </section>
-    {% endif %}
+    {% include "partials/comments.html" %}
   </main>
 
   <aside class="layout-side">

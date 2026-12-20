@@ -10,6 +10,7 @@
             {% if post.published_at %}<time datetime="{{ post.published_at }}">发布于 {{ post.published_at | date(fmt=site.date_format) }}</time>{% endif %}
             {% if post.updated_at %}<time datetime="{{ post.updated_at }}" title="更新时间">更新于 {{ post.updated_at | date(fmt=site.date_format) }}</time>{% endif %}
             <span>{{ post.views }} 阅读</span>
+            {% if site.comments.enabled %}<a class="meta-comments" href="#comments">{{ comment_count }} 评论</a>{% endif %}
             <button class="copy-full" type="button" data-copy-md="{{ post.content_md }}" title="复制全文（Markdown）" aria-label="复制全文">
               <svg class="copy-full-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
               <span class="copy-full-label">复制全文</span>
@@ -41,6 +42,7 @@
       </nav>
       {% endif %}
     </article>
+    {% include "partials/comments.html" %}
   </main>
 
   <aside class="layout-side">

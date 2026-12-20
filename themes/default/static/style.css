@@ -843,9 +843,10 @@ html[data-mode="dark"] .md-body .hljs-bullet { color: #d2a8ff; }
 .section-sort a:hover { color: var(--accent); border-color: var(--accent); }
 .section-sort a.active { color: var(--accent); border-color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, transparent); }
 
-/* 热力图：26 列 × 7 行，GitHub Contribution 风格，列均分占满容器宽度 */
-.heatmap { display: flex; gap: 3px; padding-bottom: 4px; }
-.heatmap-col { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+/* 热力图：53 列 × 7 行（近 1 年），GitHub Contribution 风格；
+   桌面列均分占满容器宽度，窄屏横向滚动保证格子不小于 6px */
+.heatmap { display: flex; gap: 3px; padding-bottom: 4px; overflow-x: auto; }
+.heatmap-col { flex: 1 1 0; min-width: 6px; display: flex; flex-direction: column; gap: 3px; }
 .heat-cell { width: 100%; aspect-ratio: 1 / 1; border-radius: 2px; background: var(--border); }
 html[data-mode="dark"] .heat-cell.l0, .heat-cell.l0 { background: var(--border); }
 .heat-cell.l1 { background: var(--heat-1); }
@@ -1419,3 +1420,10 @@ html { scroll-behavior: smooth; }
 
 /* 折叠时列表隐藏不占位：hover 触发区域即主按钮（展开时再显示） */
 .front-fab-list.hidden { display: none; }
+
+/* ---------- 评论区（remark42，后台「站点设置 → 评论」总开关控制） ---------- */
+.post-comments { margin-top: 2.5rem; padding-top: 1.5rem; border-top: 1px solid var(--border); }
+.post-comments-title { margin: 0 0 1rem; font-size: 1.1rem; }
+.post-comments #remark42 { min-height: 120px; }
+.column-card-comments { color: var(--muted); font-size: .8rem; white-space: nowrap; }
+@media print { .post-comments { display: none; } }

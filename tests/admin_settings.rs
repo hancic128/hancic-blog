@@ -524,3 +524,98 @@ async fn change_password_invalidates_existing_sessions() {
         .to_string();
     assert!(location.contains("/admin/login"), "应跳登录页: {location}");
 }
+
+/// 评论总开关：后台「站点设置 → 评论」独立表单可保存，非法值被拒。
+#[tokio::test]
+async fn comments_toggle_saves_and_validates() {
+    let cfg = test_config("admin-settings-comments");
+    let pool = db::init(&cfg.data_dir).await.unwrap();
+    hancic::auth::set_password(&pool, common::TEST_PASSWORD)
+        .await
+        .unwrap();
+    let (addr, client) = start_server_with_cfg(cfg).await;
+    let base = format!("http://{addr}");
+    assert!(login_admin(&client, &addr).await);
+
+    // 默认关闭
+    assert_eq!(
+        settings::get(&pool, "comments_enabled")
+            .await
+            .unwrap()
+            .as_deref(),
+        Some("0")
+    );
+
+    let html = client
+        .get(format!("{base}/admin/settings"))
+        .send()
+        .await
+        .unwrap()
+        .text()
+        .await
+        .unwrap();
+    assert!(
+        html.contains("name=\"comments_enabled\""),
+        "设置页应有评论总开关: {html}"
+    );
+    let csrf = extract_csrf(&html);
+
+    // 只提交评论开关（独立表单），其余设置保持不变
+    let res = client
+        .post(format!("{base}/admin/settings/save"))
+        .form(&[("comments_enabled", "1"), ("csrf", csrf.as_str())])
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(res.status(), 302, "保存成功应 302 回设置页");
+    assert_eq!(
+        settings::get(&pool, "comments_enabled")
+            .await
+            .unwrap()
+            .as_deref(),
+        Some("1")
+    );
+    assert_eq!(
+        settings::get(&pool, "site_name").await.unwrap().as_deref(),
+        Some("我的博客"),
+        "独立表单不应改动其它设置"
+    );
+
+    // 非法值 → 200 错误回显且不落库
+    let res = client
+        .post(format!("{base}/admin/settings/save"))
+        .form(&[("comments_enabled", "2"), ("csrf", csrf.as_str())])
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(res.status(), 200, "非法开关值应校验失败");
+    let html = res.text().await.unwrap();
+    assert!(
+        html.contains("评论开关不合法"),
+        "应提示评论开关不合法: {html}"
+    );
+    assert_eq!(
+        settings::get(&pool, "comments_enabled")
+            .await
+            .unwrap()
+            .as_deref(),
+        Some("1"),
+        "非法提交不应落库"
+    );
+
+    // 关闭
+    let res = client
+        .post(format!("{base}/admin/settings/save"))
+        .form(&[("comments_enabled", "0"), ("csrf", csrf.as_str())])
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(res.status(), 302);
+    assert_eq!(
+        settings::get(&pool, "comments_enabled")
+            .await
+            .unwrap()
+            .as_deref(),
+        Some("0")
+    );
+}
