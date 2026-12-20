@@ -14,13 +14,20 @@
 //! 博客页面。超时 2 秒，避免 remark42 不可达时拖慢页面。
 
 use crate::config::Config;
+use crate::db::Db;
 use crate::models::Post;
-use crate::services::posts;
+use crate::services::{posts, settings};
 use serde::Deserialize;
 use std::collections::HashMap;
 use std::time::Duration;
 
 const COUNT_TIMEOUT: Duration = Duration::from_secs(2);
+
+/// 后台「站点设置」的评论总开关：`settings.comments_enabled == "1"` 才算开启。
+/// 关闭时前台不渲染评论区与评论数，计数也不请求 remark42（直接返回 0）。
+pub async fn enabled(db: &Db) -> bool {
+    matches!(settings::get(db, "comments_enabled").await, Ok(Some(v)) if v == "1")
+}
 
 #[derive(Debug, Deserialize)]
 struct PostInfo {
@@ -37,7 +44,11 @@ struct CountInfo {
 }
 
 fn api_settings(config: &Config) -> Option<(String, String)> {
-    let api = config.comments_api_url.trim().trim_end_matches('/').to_string();
+    let api = config
+        .comments_api_url
+        .trim()
+        .trim_end_matches('/')
+        .to_string();
     let site = config.comments_site_id.trim().to_string();
     if api.is_empty() || site.is_empty() {
         None
@@ -71,8 +82,12 @@ pub fn thread_url(config: &Config, post: &Post) -> Option<String> {
 }
 
 /// 批量取评论数，返回 `post.id -> count`（未取到的按 0）。页面渲染永不因它失败。
-pub async fn counts_for_posts(config: &Config, posts: &[&Post]) -> HashMap<i64, i64> {
+/// 评论总开关关闭时直接返回全 0，不发起外呼。
+pub async fn counts_for_posts(db: &Db, config: &Config, posts: &[&Post]) -> HashMap<i64, i64> {
     let mut out: HashMap<i64, i64> = posts.iter().map(|p| (p.id, 0)).collect();
+    if !enabled(db).await {
+        return out;
+    }
     let Some((api, site)) = api_settings(config) else {
         return out;
     };
@@ -119,8 +134,11 @@ pub async fn counts_for_posts(config: &Config, posts: &[&Post]) -> HashMap<i64, 
     out
 }
 
-/// 单篇评论数（文章详情页用）。失败或未配置时返回 0。
-pub async fn count_for_post(config: &Config, post: &Post) -> i64 {
+/// 单篇评论数（文章详情页用）。失败、未配置或评论总开关关闭时返回 0。
+pub async fn count_for_post(db: &Db, config: &Config, post: &Post) -> i64 {
+    if !enabled(db).await {
+        return 0;
+    }
     let Some((api, site)) = api_settings(config) else {
         return 0;
     };

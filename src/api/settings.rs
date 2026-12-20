@@ -17,7 +17,7 @@ use std::collections::HashMap;
 use tower_sessions::Session;
 
 /// 可写的站点设置键（与后台设置页表单一致）。
-const WRITABLE_KEYS: [&str; 10] = [
+const WRITABLE_KEYS: [&str; 11] = [
     "site_name",
     "site_desc",
     "site_nav",
@@ -28,6 +28,7 @@ const WRITABLE_KEYS: [&str; 10] = [
     "friend_links",
     "contact_enabled",
     "contact_email",
+    "comments_enabled",
 ];
 
 /// GET /api/settings：全部站点设置（键值 Map）。

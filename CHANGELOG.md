@@ -23,6 +23,19 @@
   以及 `SITE_URL` / `COMMENTS_API_URL` / `COMMENTS_SITE_ID` / `COMMENTS_ADMIN_PASSWD` 环境变量；
   特性清单同步补上评论相关条目。
 
+### 新增
+
+- **评论总开关 + 全主题评论支持**：后台「站点设置 → 评论」新增「文章评论」开关
+  （`settings.comments_enabled`，默认 0 关闭；`/api/settings` 可写白名单同步加入）。
+  开启后全部主题（default / economist / journal / medium / modern）的文章详情页
+  显示评论区（remark42 内嵌，宿主由 `SITE_URL` 派生 `{origin}/comments`、site id 取
+  `COMMENTS_SITE_ID`，不再写死 `blog.hancic.site`），文章列表 / 搜索 / 专栏 / 详情
+  统一显示评论数；关闭时评论数一律 0 且不请求 remark42。economist 原先只对
+  `post.id == 202` 单篇白名单开放评论的逻辑移除，改走全局开关。
+- **发布日历覆盖近 1 年**：首页热力图由近半年（26 列）扩为近 1 年（53 列 × 7 行，
+  周日对齐，`calendar_window` 计算窗口）；default / journal / medium / modern 文案改为
+  「近一年发布动态」，窄屏热力图支持横向滚动（格子最小 6px）。
+
 ### 变更
 
 - **阅读模式悬浮按钮图标语义化**：全部主题（default / economist / journal / medium / modern）

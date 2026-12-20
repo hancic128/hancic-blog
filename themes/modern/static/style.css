@@ -287,10 +287,10 @@ button, a, [role="button"], label { cursor: pointer; }
 .more-link a { color: var(--accent); text-decoration: none; }
 .more-link a:hover { text-decoration: underline; }
 
-/* ---------- 热力图（发布日历） ---------- */
+/* ---------- 热力图（发布日历；53 列近 1 年，窄屏横向滚动） ---------- */
 .heatmap-section { margin-bottom: 1rem; }
-.heatmap { display: flex; gap: 3px; padding-bottom: 4px; }
-.heatmap-col { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.heatmap { display: flex; gap: 3px; padding-bottom: 4px; overflow-x: auto; }
+.heatmap-col { flex: 1 1 0; min-width: 6px; display: flex; flex-direction: column; gap: 3px; }
 .heat-cell {
   width: 100%;
   aspect-ratio: 1 / 1;
@@ -1162,3 +1162,10 @@ html[data-mode="dark"] .md-body .hljs-bullet { color: #d2a8ff; }
 
 /* 折叠时列表隐藏不占位：hover 触发区域即主按钮（展开时再显示） */
 .front-fab-list.hidden { display: none; }
+
+/* ---------- 评论区（remark42，后台「站点设置 → 评论」总开关控制） ---------- */
+.post-comments { margin-top: 2.5rem; padding-top: 1.5rem; border-top: 1px solid var(--border); }
+.post-comments-title { margin: 0 0 1rem; font-size: 1.1rem; }
+.post-comments #remark42 { min-height: 120px; }
+.column-card-comments { color: var(--muted); font-size: .8rem; white-space: nowrap; }
+@media print { .post-comments { display: none; } }

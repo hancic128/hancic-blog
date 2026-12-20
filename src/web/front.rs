@@ -63,7 +63,12 @@ pub fn routes() -> Router<AppState> {
 /// `preview` 为预览主题名（后台 `?theme_preview=`）：仅覆盖 `active_theme`
 /// 用于本次只读渲染，不写库；模板里静态资源路径
 /// `/theme/{{ site.active_theme }}/static/...` 随之指向预览主题。
-pub async fn site_context(db: &Db, base: &str, preview: Option<String>) -> AppResult<Context> {
+pub async fn site_context(
+    db: &Db,
+    config: &crate::config::Config,
+    base: &str,
+    preview: Option<String>,
+) -> AppResult<Context> {
     let s = settings::get_many(
         db,
         &[
@@ -80,6 +85,7 @@ pub async fn site_context(db: &Db, base: &str, preview: Option<String>) -> AppRe
             "contact_enabled",
             "contact_email",
             "date_format",
+            "comments_enabled",
         ],
     )
     .await?;
@@ -195,6 +201,14 @@ pub async fn site_context(db: &Db, base: &str, preview: Option<String>) -> AppRe
     let moments_hidden = nav_has_hidden(&nav_raw, "moments");
     let columns_hidden = nav_has_hidden(&nav_raw, "column");
 
+    // 评论：后台「站点设置」的总开关（settings.comments_enabled），且 remark42 的
+    // 浏览器嵌入地址（{站点源}/comments）与 site id 都已配置，才算真正可用。
+    let comments_host = comments_embed_host(&config.site_url);
+    let comments_site_id = config.comments_site_id.trim().to_string();
+    let comments_enabled = s.get("comments_enabled").map(String::as_str) == Some("1")
+        && !comments_host.is_empty()
+        && !comments_site_id.is_empty();
+
     ctx.insert(
         "site",
         &json!({
@@ -216,11 +230,32 @@ pub async fn site_context(db: &Db, base: &str, preview: Option<String>) -> AppRe
                 "enabled": s.get("contact_enabled").map(String::as_str).unwrap_or("0") == "1",
                 "email": s.get("contact_email").map(String::as_str).unwrap_or(""),
             }),
+            "comments": json!({
+                "enabled": comments_enabled,
+                "host": comments_host,
+                "site_id": comments_site_id,
+            }),
             "categories": categories.iter().map(|c| json!({ "slug": c.slug, "name": c.name })).collect::<Vec<_>>(),
             "columns": columns.iter().map(|c| json!({ "slug": c.slug, "name": c.name })).collect::<Vec<_>>(),
         }),
     );
     Ok(ctx)
+}
+
+/// remark42 评论组件的浏览器嵌入地址：站点源的 `/comments` 子路径
+/// （同源子路径，避免第三方 cookie 被拦）。
+/// `site_url` 为占位符或空时返回空串——前台据此不渲染评论区。
+fn comments_embed_host(site_url: &str) -> String {
+    let site = site_url.trim();
+    let Some(scheme_end) = site.find("://") else {
+        return String::new();
+    };
+    let rest = &site[scheme_end + 3..];
+    let host = rest.split('/').next().unwrap_or("");
+    if host.is_empty() {
+        return String::new();
+    }
+    format!("{}://{}/comments", &site[..scheme_end], host)
 }
 
 /// 导航项 hidden 判定：布尔 / "1" / 1 任一为真即隐藏。
@@ -271,8 +306,10 @@ async fn index(
 ) -> Response {
     let preview = resolve_preview(&state, &query);
     let out = async {
-        // 发布日历（近 26 周，含发布/说说详情）与最近说说（5 条）
-        let calendar = posts::activity_calendar(&state.db, 182).await?;
+        // 发布日历（近 1 年 / 53 周，含发布/说说详情）与最近说说（5 条）
+        let today = chrono::Utc::now().date_naive();
+        let (cal_start, cal_days) = calendar_window(today);
+        let calendar = posts::activity_calendar(&state.db, cal_days).await?;
         let (moments, _total) = moments::list_moments(&state.db, None, false, None, 1, 5).await?;
         // 最热专栏：文章数最多的专栏，最多取 3 个（按文章数降序）
         let hot_columns = {
@@ -311,8 +348,14 @@ async fn index(
             },
         )
         .await?;
-        let mut ctx = site_context(&state.db, &state.config.base_path, preview.clone()).await?;
-        ctx.insert("calendar", &calendar_matrix(&calendar));
+        let mut ctx = site_context(
+            &state.db,
+            &state.config,
+            &state.config.base_path,
+            preview.clone(),
+        )
+        .await?;
+        ctx.insert("calendar", &calendar_matrix(&calendar, cal_start, cal_days));
         ctx.insert("hot_columns", &hot_columns);
         // 首页最近说说与说说页同构（moment + attachments），模板可渲染图片/视频附件
         ctx.insert(
@@ -434,8 +477,15 @@ async fn post_page(
             post.like_count,
         )
         .await?;
-        let mut ctx = site_context(&state.db, &state.config.base_path, preview.clone()).await?;
-        let comment_count = crate::services::comments::count_for_post(&state.config, &post).await;
+        let mut ctx = site_context(
+            &state.db,
+            &state.config,
+            &state.config.base_path,
+            preview.clone(),
+        )
+        .await?;
+        let comment_count =
+            crate::services::comments::count_for_post(&state.db, &state.config, &post).await;
         ctx.insert("comment_count", &comment_count);
         ctx.insert("post", &post_value(&post, like_status.liked));
         let site = ctx.get("site");
@@ -540,7 +590,13 @@ async fn page_page(
             .await?
             .filter(|p| p.status == PostStatus::Published && p.post_type == PostType::Page)
             .ok_or_else(|| AppError::NotFound("页面不存在".into()))?;
-        let mut ctx = site_context(&state.db, &state.config.base_path, preview.clone()).await?;
+        let mut ctx = site_context(
+            &state.db,
+            &state.config,
+            &state.config.base_path,
+            preview.clone(),
+        )
+        .await?;
         ctx.insert("page", &post_value(&page, false));
         let site = ctx.get("site");
         let share = share_context(
@@ -587,7 +643,13 @@ async fn about_page(
             .await?
             .filter(|p| p.status == PostStatus::Published && p.post_type == PostType::Page)
             .ok_or_else(|| AppError::NotFound("关于页面不存在".into()))?;
-        let mut ctx = site_context(&state.db, &state.config.base_path, preview.clone()).await?;
+        let mut ctx = site_context(
+            &state.db,
+            &state.config,
+            &state.config.base_path,
+            preview.clone(),
+        )
+        .await?;
         ctx.insert("page", &post_value(&page, false));
         let site = ctx.get("site");
         let share = share_context(
@@ -641,7 +703,13 @@ async fn moments_page(
             MOMENTS_PAGE_SIZE,
         )
         .await?;
-        let mut ctx = site_context(&state.db, &state.config.base_path, preview.clone()).await?;
+        let mut ctx = site_context(
+            &state.db,
+            &state.config,
+            &state.config.base_path,
+            preview.clone(),
+        )
+        .await?;
         // 与首页最近说说同款时间线折叠：默认单行，点击展开全文与附件
         ctx.insert(
             "moments",
@@ -780,7 +848,7 @@ async fn columns_page(
     let preview = resolve_preview(&state, &query);
     let base = state.config.base_path.clone();
     let out = async {
-        let mut ctx = site_context(&state.db, &base, preview.clone()).await?;
+        let mut ctx = site_context(&state.db, &state.config, &base, preview.clone()).await?;
         let columns = crate::services::columns::list_columns(&state.db).await?;
         let mut cards = Vec::with_capacity(columns.len());
         for c in &columns {
@@ -804,7 +872,7 @@ async fn columns_page(
             .await?;
             let refs: Vec<&Post> = items.iter().collect();
             let comment_counts =
-                crate::services::comments::counts_for_posts(&state.config, &refs).await;
+                crate::services::comments::counts_for_posts(&state.db, &state.config, &refs).await;
             cards.push(json!({
                 "slug": c.slug,
                 "name": c.name,
@@ -888,9 +956,16 @@ async fn search_page(
     let preview = resolve_preview(&state, &query);
     let out = async {
         let (hits, total) = posts::search_posts(&state.db, &q, page, PAGE_SIZE).await?;
-        let mut ctx = site_context(&state.db, &state.config.base_path, preview.clone()).await?;
+        let mut ctx = site_context(
+            &state.db,
+            &state.config,
+            &state.config.base_path,
+            preview.clone(),
+        )
+        .await?;
         ctx.insert("search_query", &q);
-        let hit_values = search_hit_list_value(&state.config, &state.config.base_path, &hits).await;
+        let hit_values =
+            search_hit_list_value(&state.db, &state.config, &state.config.base_path, &hits).await;
         ctx.insert("posts", &hit_values);
         ctx.insert(
             "pagination",
@@ -931,7 +1006,13 @@ async fn trails_page(
             crate::services::trails::TrailSort::Recent,
         )
         .await?;
-        let mut ctx = site_context(&state.db, &state.config.base_path, preview.clone()).await?;
+        let mut ctx = site_context(
+            &state.db,
+            &state.config,
+            &state.config.base_path,
+            preview.clone(),
+        )
+        .await?;
         // 地图数据：id/名称/颜色/简化坐标（safe_string 内嵌，避免 tera 转义 JSON）
         let trails_dir = state.config.data_dir.join("trails");
         let map_trails: Vec<Value> = trails
@@ -1005,7 +1086,13 @@ async fn trail_page(
             crate::services::trails::load_gpx_coords(&trails_dir, &trail.file_path)
         });
         let coords = coords.ok_or_else(|| AppError::Internal("轨迹坐标缺失".into()))?;
-        let mut ctx = site_context(&state.db, &state.config.base_path, preview.clone()).await?;
+        let mut ctx = site_context(
+            &state.db,
+            &state.config,
+            &state.config.base_path,
+            preview.clone(),
+        )
+        .await?;
         ctx.insert_value(
             "trail_coords_json",
             tera::Value::safe_string(&crate::services::trails::coords_json(&coords)),
@@ -1189,8 +1276,11 @@ async fn listing_ctx(
         },
     )
     .await?;
-    let mut ctx = site_context(db, base, preview).await?;
-    ctx.insert("posts", &post_list_value(db, &state.config, base, &items).await?);
+    let mut ctx = site_context(db, &state.config, base, preview).await?;
+    ctx.insert(
+        "posts",
+        &post_list_value(db, &state.config, base, &items).await?,
+    );
     ctx.insert("pagination", &pagination_value(page, total));
     // 列表页排序切换（post_list.html 条件渲染；index 不注入）
     ctx.insert("sort_ctl", &true);
@@ -1222,7 +1312,7 @@ async fn post_list_value(
     items: &[Post],
 ) -> AppResult<Value> {
     let refs: Vec<&Post> = items.iter().collect();
-    let comment_counts = crate::services::comments::counts_for_posts(config, &refs).await;
+    let comment_counts = crate::services::comments::counts_for_posts(db, config, &refs).await;
     let mut list = Vec::with_capacity(items.len());
     for p in items {
         let tags = posts::list_tags_of_post(db, p.id).await?;
@@ -1267,12 +1357,13 @@ async fn like_status_from_headers(
 
 /// 搜索页命中 JSON：标题/链接/高亮片段（`| safe` 渲染 `<mark>`）/日期/阅读量。
 async fn search_hit_list_value(
+    db: &Db,
     config: &crate::config::Config,
     base: &str,
     hits: &[posts::SearchHit],
 ) -> Value {
     let refs: Vec<&Post> = hits.iter().map(|h| &h.post).collect();
-    let comment_counts = crate::services::comments::counts_for_posts(config, &refs).await;
+    let comment_counts = crate::services::comments::counts_for_posts(db, config, &refs).await;
     json!(
         hits.iter()
             .map(|h| json!({
@@ -1544,21 +1635,30 @@ type CalendarDay = (String, i64, Vec<(String, String)>);
 type DayKey<'a> = &'a str;
 type DayVal<'a> = (i64, &'a [(String, String)]);
 
-/// GitHub 风格发布日历矩阵：26 周 × 7 天。
+/// 发布日历窗口：近 1 年 = 53 周，按周对齐（周日为一列的第一天，与 GitHub
+/// Contribution 一致）—— 起始日取 52 周前那一周的周日，终点为今天。
+/// 返回 `(起始日, 天数)`；天数在 365..=371 之间，总是正好 53 列。
+fn calendar_window(today: chrono::NaiveDate) -> (chrono::NaiveDate, i64) {
+    use chrono::Datelike;
+    let weekday = today.weekday().num_days_from_sunday() as i64;
+    let start = today - chrono::Days::new((364 + weekday) as u64);
+    let days = (today - start).num_days() + 1;
+    (start, days)
+}
+
+/// GitHub 风格发布日历矩阵：近 1 年（53 周）× 7 天（周日→周六）。
 /// 外层数组 = 周（列），内层 = 该周 7 天（行，周日→周六）。
 /// 每格：`{ date, count, level, tip }`，tip 为多行 tooltip（日期 + 发布动态标题）。
-fn calendar_matrix(calendar: &[CalendarDay]) -> Value {
+fn calendar_matrix(calendar: &[CalendarDay], start: chrono::NaiveDate, days: i64) -> Value {
     use std::collections::HashMap;
     let map: HashMap<DayKey<'_>, DayVal<'_>> = calendar
         .iter()
         .map(|(d, c, items)| (d.as_str(), (*c, items.as_slice())))
         .collect();
-    let today = chrono::Utc::now().date_naive();
-    let start = today - chrono::Days::new(181);
     let mut weeks: Vec<Vec<Value>> = Vec::new();
     let mut week: Vec<Value> = Vec::new();
-    for i in 0..182 {
-        let day = start + chrono::Days::new(i);
+    for i in 0..days {
+        let day = start + chrono::Days::new(i as u64);
         let key = day.format("%Y-%m-%d").to_string();
         let (count, items) = map.get(key.as_str()).copied().unwrap_or((0, &[]));
         let level = match count {
@@ -1786,7 +1886,8 @@ async fn render(
 async fn render_error(state: &AppState, err: AppError) -> Response {
     let status = err.status();
     let message = err.message().to_string();
-    let mut ctx = match site_context(&state.db, &state.config.base_path, None).await {
+    let mut ctx = match site_context(&state.db, &state.config, &state.config.base_path, None).await
+    {
         Ok(c) => c,
         Err(e) => {
             tracing::error!("构建错误页上下文失败: {e:?}");
@@ -1858,5 +1959,40 @@ mod tests {
         assert_eq!(decode_entity_at(&s, 11), Some(('+', 5)));
         assert_eq!(decode_entity_at(&s, 17), Some(('+', 6)));
         assert_eq!(decode_entity_at(&s, 24), None);
+    }
+
+    #[test]
+    fn calendar_window_is_53_weeks_aligned_to_sunday() {
+        use chrono::{Datelike, NaiveDate, Weekday};
+        for (y, m, d) in [(2026, 12, 20), (2026, 12, 21), (2026, 12, 26)] {
+            let today = NaiveDate::from_ymd_opt(y, m, d).unwrap();
+            let (start, days) = calendar_window(today);
+            assert_eq!(start.weekday(), Weekday::Sun, "列首日应为周日");
+            assert_eq!((today - start).num_days() + 1, days);
+            assert!((365..=371).contains(&days), "近一年天数应在 365..=371");
+            assert_eq!((days + 6) / 7, 53, "总是 53 列");
+            assert!(start <= today - chrono::Days::new(364));
+        }
+    }
+
+    #[test]
+    fn comments_embed_host_uses_site_origin() {
+        assert_eq!(
+            comments_embed_host("https://blog.hancic.site"),
+            "https://blog.hancic.site/comments"
+        );
+        assert_eq!(
+            comments_embed_host("https://blog.hancic.site/"),
+            "https://blog.hancic.site/comments"
+        );
+        assert_eq!(
+            comments_embed_host("https://blog.hancic.site/blog"),
+            "https://blog.hancic.site/comments"
+        );
+        assert_eq!(
+            comments_embed_host("https://your-domain.example"),
+            "https://your-domain.example/comments"
+        );
+        assert_eq!(comments_embed_host(""), "");
     }
 }
