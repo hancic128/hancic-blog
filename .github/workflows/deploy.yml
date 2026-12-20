@@ -23,8 +23,12 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: deploy-${{ github.ref }}
-  cancel-in-progress: false   # 半途取消一次发布比排队更糟（镜像/镜像搬运可能只做了一半）
+  # 固定组名：所有发布共用一个队列，同一时间只允许一个 running。
+  # 用 github.ref 会让每个 tag 各占一组 → 多个 tag 并发构建、白烧额度。
+  # cancel-in-progress: true —— 新 tag 出现时取消旧的在跑任务（镜像/搬运半途取消也无妨：
+  # ghcr 镜像按 tag 独立、app-deploy 侧每个 tag 独立执行，半成品不会污染线上）。
+  group: deploy
+  cancel-in-progress: true
 
 permissions:
   contents: read
