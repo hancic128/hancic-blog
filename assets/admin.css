@@ -3186,3 +3186,52 @@ html[data-mode="dark"] .date-field input[type="date"] { color-scheme: dark; }
   .api-toc.analytics-toc { transition: none; }
 }
 .panel-section[id] { scroll-margin-top: 24px; }
+
+/* ===== 评论页：文章评论开关（iOS 风格 switch） =====
+   复选框本身 sr-only，视觉由 .switch-track 承载；明暗模式走 surface/accent 令牌。 */
+.switch-row {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  cursor: pointer;
+  user-select: none;
+}
+.switch-input {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+}
+.switch-track {
+  position: relative;
+  width: 40px;
+  height: 22px;
+  border-radius: 999px;
+  background: var(--surface-4, #2C3E5F);
+  border: 1px solid var(--border);
+  transition: background .18s ease, border-color .18s ease;
+  flex-shrink: 0;
+}
+.switch-track::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, .3);
+  transition: transform .18s ease;
+}
+.switch-input:checked + .switch-track {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+.switch-input:checked + .switch-track::after { transform: translateX(18px); }
+.switch-input:focus-visible + .switch-track { outline: 2px solid var(--accent); outline-offset: 2px; }
+.switch-text { font-size: var(--text-sm); color: var(--muted); }
+.switch-input:checked ~ .switch-text { color: var(--accent); font-weight: 600; }
+@media (prefers-reduced-motion: reduce) {
+  .switch-track, .switch-track::after { transition: none; }
+}

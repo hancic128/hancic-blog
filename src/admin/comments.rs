@@ -115,6 +115,45 @@ fn fmt_time(raw: &str, tz: &chrono_tz::Tz) -> String {
         .unwrap_or_else(|_| raw.to_string())
 }
 
+/// 文章评论总开关（与其它后台页相同：会话 + CSRF 校验，保存后 302 回评论页）。
+#[derive(Debug, Deserialize)]
+pub(crate) struct ToggleForm {
+    #[serde(default)]
+    csrf: Option<String>,
+    #[serde(default)]
+    comments_enabled: String,
+}
+
+/// POST /admin/comments/toggle：开启/关闭文章评论。
+pub(crate) async fn toggle(
+    State(state): State<AppState>,
+    session: Session,
+    Form(form): Form<ToggleForm>,
+) -> Response {
+    if session::require_admin(&session).await.is_err() {
+        return super::redirect(&state.config.base_path, "/admin/login");
+    }
+    if session::verify_csrf(&session, form.csrf.as_deref())
+        .await
+        .is_err()
+    {
+        return redirect_err(&state, "安全校验失败，请刷新页面后重试");
+    }
+    let value = if form.comments_enabled == "1" { "1" } else { "0" };
+    if let Err(e) = crate::services::settings::set(&state.db, "comments_enabled", value).await {
+        tracing::error!("保存评论开关失败: {e:?}");
+        return redirect_err(&state, "保存失败，请重试");
+    }
+    redirect_msg(
+        &state,
+        if value == "1" {
+            "已开启文章评论"
+        } else {
+            "已关闭文章评论"
+        },
+    )
+}
+
 /// GET /admin/comments：审核页。
 pub(crate) async fn page(
     State(state): State<AppState>,
@@ -136,7 +175,8 @@ pub(crate) async fn page(
     );
 
     // 先写默认空值：配置缺失或请求失败时模板仍能渲染，不会因缺变量 500。
-    ctx.insert("comments_enabled", &false);
+    let enabled = crate::services::comments::enabled(&state.db).await;
+    ctx.insert("comments_enabled", &enabled);
     ctx.insert("pending", &json!([]));
     ctx.insert("published", &json!([]));
     ctx.insert("load_error", "");

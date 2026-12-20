@@ -1,7 +1,30 @@
 {% extends "layout.html" %}
-{% block title %}评论审核{% endblock %}
+{% block title %}评论{% endblock %}
 {% block content %}
-<h1>评论审核</h1>
+<div class="page-head">
+  <div>
+    <h1>评论</h1>
+    <p class="page-sub">文章评论总开关与 remark42 评论审核</p>
+  </div>
+</div>
+
+<div class="panel">
+  <section class="panel-section">
+    <h2>文章评论</h2>
+    <p class="muted">开启后所有主题的文章详情页显示评论区，文章列表 / 详情显示评论数。评论系统（remark42）需先在部署环境配置 COMMENTS_* 环境变量。</p>
+    <form method="post" action="{{ base_path }}/admin/comments/toggle">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <label class="switch-row">
+        <input type="checkbox" class="switch-input" name="comments_enabled" value="1"{% if comments_enabled %} checked{% endif %}>
+        <span class="switch-track" aria-hidden="true"></span>
+        <span class="switch-text">{% if comments_enabled %}已开启{% else %}已关闭{% endif %}</span>
+      </label>
+      <div class="form-actions">
+        <button class="btn btn-primary" type="submit">保存开关</button>
+      </div>
+    </form>
+  </section>
+</div>
 
 {% if msg %}
 <p class="tip">{{ msg }}</p>

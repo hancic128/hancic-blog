@@ -151,6 +151,47 @@ async fn comments_admin_page_and_actions() {
         "应带 Basic Auth 调 /last（admin:pw）: {calls:?}"
     );
 
+    // 0. 评论开关表单存在于评论页（从站点设置迁移而来）
+    assert!(html.contains("name=\"comments_enabled\""), "评论页应有评论开关: {html}");
+    assert!(html.contains("action=\"/admin/comments/toggle\""), "评论页应有开关表单: {html}");
+
+    // 0b. 评论开关：POST /admin/comments/toggle 写入 settings.comments_enabled（默认 0）
+    let toggle_csrf = extract_csrf(&html);
+    assert_eq!(
+        hancic::services::settings::get(&pool, "comments_enabled")
+            .await
+            .unwrap()
+            .as_deref(),
+        Some("0")
+    );
+    let res = client
+        .post(format!("{base}/admin/comments/toggle"))
+        .form(&[("comments_enabled", "1"), ("csrf", toggle_csrf.as_str())])
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(res.status(), 302, "开启评论开关应 302 回评论页");
+    assert_eq!(
+        hancic::services::settings::get(&pool, "comments_enabled")
+            .await
+            .unwrap()
+            .as_deref(),
+        Some("1")
+    );
+    // 页面重新加载后开关为选中态
+    let html = client
+        .get(format!("{base}/admin/comments"))
+        .send()
+        .await
+        .unwrap()
+        .text()
+        .await
+        .unwrap();
+    assert!(
+        html.contains("name=\"comments_enabled\" value=\"1\" checked"),
+        "开启后评论区开关应选中: {html}"
+    );
+
     // 2. 批准：带 CSRF → 302 回本页；转发 PUT 到 remark42
     let csrf = extract_csrf(&html);
     let res = client

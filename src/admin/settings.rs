@@ -18,9 +18,10 @@ use std::collections::HashMap;
 use tower_sessions::Session;
 
 /// 设置表单字段（settings 表键名，与前台 `site_context` 读取一致）。
-/// 站点信息 + 页脚/友情链接 + 悬浮联系方式卡片 + 评论开关。
-/// RSS / 邮件订阅开关已移至独立「订阅管理」页（`admin::subscriptions`）。
-const FORM_KEYS: [&str; 11] = [
+/// 站点信息 + 页脚/友情链接 + 悬浮联系方式卡片。
+/// RSS / 邮件订阅开关在独立「订阅」页（`admin::subscriptions`）；
+/// 评论开关已移至「评论」页（`admin::comments`）。
+const FORM_KEYS: [&str; 10] = [
     "site_name",
     "site_desc",
     "site_nav",
@@ -31,7 +32,6 @@ const FORM_KEYS: [&str; 11] = [
     "friend_links",
     "contact_enabled",
     "contact_email",
-    "comments_enabled",
 ];
 
 // ---------- 设置页 ----------
@@ -195,11 +195,6 @@ pub(crate) fn validate(form: &HashMap<String, String>) -> Vec<String> {
     if let Some(contact_enabled) = form.get("contact_enabled") {
         if !contact_enabled.is_empty() && contact_enabled != "1" && contact_enabled != "0" {
             errors.push("联系方式开关不合法".into());
-        }
-    }
-    if let Some(comments_enabled) = form.get("comments_enabled") {
-        if !comments_enabled.is_empty() && comments_enabled != "1" && comments_enabled != "0" {
-            errors.push("评论开关不合法".into());
         }
     }
     if let Some(rss_enabled) = form.get("rss_enabled") {
