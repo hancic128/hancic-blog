@@ -66,12 +66,16 @@
 
 ## 3. 字体
 
+**定稿组合：思源宋体（Noto Serif SC）+ Playfair Display**（自托管子集，见 `brand/fonts.css`）。
+
 | 用途 | 字体 | 说明 |
 | --- | --- | --- |
-| 中文标题 / 字标 | Noto Serif SC（700） | 衬线，品牌气质 |
-| 英文副标 | Noto Serif SC / Georgia | `HANCIC` 大写、宽字距 |
-| 正文 | `Georgia, "Songti SC", "SimSun", serif` | 主题既有衬线栈 |
+| 中文 | Noto Serif SC（思源宋体） | 400 / 600 / 700 三个字重，GB2312 子集 |
+| 英文 | Playfair Display | 高对比衬线，`HANCIC` 大写、宽字距 |
+| 正文 / 标题 | `'Hancic Display', 'Hancic Serif SC', Georgia, "Songti SC", "SimSun", serif` | 英文优先 Playfair，汉字回退思源宋体（Playfair 无中文） |
 | 代码 | `ui-monospace, SFMono-Regular, Menlo, Consolas, monospace` | 等宽 |
+
+字体栈顺序要点：**英文在前、中文在后**。Playfair 不含汉字，浏览器会把它不覆盖的字符回退给思源宋体——这样拉丁字形用 Playfair、汉字用思源宋体，各取所长。
 
 字标 `寒蝉` 用衬线粗体、字距略宽；英文 `HANCIC` 大写、字距 9–14。标志本身是几何路径，**不依赖任何字形**。
 

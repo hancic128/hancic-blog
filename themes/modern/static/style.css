@@ -3,6 +3,8 @@
    柔和阴影与圆角；深色模式自动切换。CSS 变量与 data-mode/data-accent
    约定与 default 主题一致（main.js 明暗/配色/说说折叠等交互通用）。 */
 
+@import url('./brand/fonts.css');
+
 :root {
   --bg: #f7f7f5;            /* 暖白背景 */
   --fg: #1c1b1a;            /* 暖墨色正文 */
@@ -17,6 +19,12 @@
   --shadow: 0 1px 2px rgba(28, 25, 23, .04), 0 8px 24px rgba(28, 25, 23, .05);
   --radius: 16px;
   --heat-1: #e0e7ff; --heat-2: #a5b4fc; --heat-3: #6366f1; --heat-4: #3730a3;
+  /* 品牌字体（自托管子集，见 brand/fonts.css）：中文思源宋体 + 英文 Playfair Display */
+  /* 栈顺序：英文（Playfair）在前、中文（思源宋体）在后 —— 拉丁字形由 Playfair 渲染，
+     汉字由思源宋体渲染，各取所长。Playfair 不含中文，字体回退自动落到思源宋体。 */
+  --font-serif: 'Hancic Display', 'Hancic Serif SC', Georgia, 'Songti SC', 'SimSun', serif;
+  --font-display: 'Hancic Display', 'Hancic Serif SC', Georgia, 'Songti SC', 'SimSun', serif;
+  --font-body: 'Hancic Display', 'Hancic Serif SC', Georgia, 'Songti SC', 'SimSun', serif;
 }
 
 html[data-mode="dark"] {
@@ -73,7 +81,7 @@ html[data-mode="dark"][data-accent="orange"] { --accent: #fb923c; --accent-2: #f
 body {
   background: var(--bg);
   color: var(--fg);
-  font: 16.5px/1.85 -apple-system, "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", "Microsoft YaHei", sans-serif;
+  font: 16.5px/1.85 var(--font-body);
   margin: 0;
   transition: background .3s, color .3s;
   -webkit-font-smoothing: antialiased;
@@ -132,7 +140,7 @@ button, a, [role="button"], label { cursor: pointer; }
   display: inline-flex;
   align-items: center;
   gap: .55rem;
-  font-family: Georgia, "Songti SC", "SimSun", serif;
+  font-family: var(--font-serif);
   font-size: 1.25rem;
   font-weight: 600;
   letter-spacing: .01em;
@@ -272,7 +280,7 @@ button, a, [role="button"], label { cursor: pointer; }
 
 /* ---------- 章节标题 ---------- */
 .section-title {
-  font-family: Georgia, "Songti SC", "SimSun", serif;
+  font-family: var(--font-serif);
   font-size: 1.3rem;
   font-weight: 600;
   margin: 1.8rem 0 1rem;
@@ -397,7 +405,7 @@ button, a, [role="button"], label { cursor: pointer; }
   transition: transform .18s ease, box-shadow .18s ease, border-color .18s ease;
 }
 .post-list-item:hover { transform: translateY(-2px); border-color: color-mix(in srgb, var(--accent) 35%, var(--border)); box-shadow: 0 4px 8px rgba(28, 25, 23, .05), 0 16px 40px rgba(28, 25, 23, .08); }
-.post-list-item h2 { margin: 0 0 .4rem; font-family: Georgia, "Songti SC", "SimSun", serif; font-size: 1.25rem; line-height: 1.45; }
+.post-list-item h2 { margin: 0 0 .4rem; font-family: var(--font-serif); font-size: 1.25rem; line-height: 1.45; }
 .post-list-item h2 a { color: var(--fg); text-decoration: none; }
 .post-list-item h2 a:hover { color: var(--accent); }
 .meta { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem 1rem; font-size: .82rem; color: var(--muted); }
@@ -532,7 +540,7 @@ button, a, [role="button"], label { cursor: pointer; }
 }
 .tag-badge:hover { color: var(--accent); border-color: var(--accent); background: color-mix(in srgb, var(--accent) 8%, transparent); }
 .tag-current { color: var(--accent); border-color: var(--accent); background: color-mix(in srgb, var(--accent) 8%, transparent); }
-.archive-title { font-family: Georgia, "Songti SC", "SimSun", serif; font-size: 1.6rem; font-weight: 600; margin: 0 0 1.2rem; }
+.archive-title { font-family: var(--font-serif); font-size: 1.6rem; font-weight: 600; margin: 0 0 1.2rem; }
 .archive-clear { font-size: .82rem; color: var(--accent); text-decoration: none; }
 
 /* ---------- 分页 ---------- */
@@ -550,7 +558,7 @@ button, a, [role="button"], label { cursor: pointer; }
   box-shadow: var(--shadow);
 }
 .post-header { margin-bottom: 1.8rem; padding-bottom: 1.4rem; border-bottom: 1px solid var(--border); }
-.post-header h1 { font-family: Georgia, "Songti SC", "SimSun", serif; font-size: 2rem; font-weight: 600; line-height: 1.35; margin: 0 0 .8rem; }
+.post-header h1 { font-family: var(--font-serif); font-size: 2rem; font-weight: 600; line-height: 1.35; margin: 0 0 .8rem; }
 .post-adjacent { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .6rem; margin-top: 2.4rem; padding-top: 1.2rem; border-top: 1px solid var(--border); font-size: .9rem; }
 .post-adjacent a { color: var(--accent); text-decoration: none; }
 .post-adjacent a:hover { text-decoration: underline; }
@@ -560,7 +568,7 @@ button, a, [role="button"], label { cursor: pointer; }
 /* ---------- 正文（md-body） ---------- */
 .md-body { font-size: 1.02rem; line-height: 1.9; color: var(--fg); }
 .md-body h1, .md-body h2, .md-body h3, .md-body h4, .md-body h5, .md-body h6 {
-  font-family: Georgia, "Songti SC", "SimSun", serif;
+  font-family: var(--font-serif);
   font-weight: 600;
   line-height: 1.4;
   margin: 1.8em 0 .6em;
@@ -665,7 +673,7 @@ html[data-mode="dark"] .md-body .hljs-bullet { color: #d2a8ff; }
 
 /* ---------- 说说页 / 归档/分类/搜索/错误 ---------- */
 .page { background: var(--card-bg); border: 1px solid var(--border); border-radius: calc(var(--radius) + 4px); padding: 2.6rem 3rem; box-shadow: var(--shadow); }
-.page h1 { font-family: Georgia, "Songti SC", "SimSun", serif; font-size: 2rem; margin: 0 0 1.4rem; }
+.page h1 { font-family: var(--font-serif); font-size: 2rem; margin: 0 0 1.4rem; }
 .category-tags { margin: 0 0 1.4rem; }
 .search-page { background: var(--card-bg); border: 1px solid var(--border); border-radius: calc(var(--radius) + 4px); padding: 2.2rem 2.6rem; box-shadow: var(--shadow); }
 .search-form { display: flex; gap: .6rem; margin-bottom: 1.2rem; }
@@ -692,7 +700,7 @@ html[data-mode="dark"] .md-body .hljs-bullet { color: #d2a8ff; }
 .search-result-info { font-size: .9rem; color: var(--muted); }
 
 /* 搜索页说说结果 */
-.search-section-title { font-size: 1.15rem; font-family: Georgia, "Songti SC", "SimSun", serif; margin: 1.5rem 0 .9rem; }
+.search-section-title { font-size: 1.15rem; font-family: var(--font-serif); margin: 1.5rem 0 .9rem; }
 .search-moments .search-section-title { margin-top: 2.2rem; }
 .search-moment-list { list-style: none; margin: 0; padding: 0;
   display: flex; flex-direction: column; gap: .7rem; }
@@ -702,7 +710,7 @@ html[data-mode="dark"] .md-body .hljs-bullet { color: #d2a8ff; }
 .search-moments .more-link { margin-top: 1.2rem; }
 .search-page .post-list-item { box-shadow: none; }
 .error-page { text-align: center; padding: 4rem 1rem; }
-.error-code { font-family: Georgia, serif; font-size: 5rem; font-weight: 700; margin: 0; background: linear-gradient(120deg, var(--accent), var(--accent-2)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.error-code { font-family: var(--font-display); font-size: 5rem; font-weight: 700; margin: 0; background: linear-gradient(120deg, var(--accent), var(--accent-2)); -webkit-background-clip: text; background-clip: text; color: transparent; }
 .error-message { color: var(--muted); margin: .6rem 0 1.6rem; }
 .error-page a { color: var(--accent); text-decoration: none; }
 
