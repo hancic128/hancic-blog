@@ -336,7 +336,7 @@ curl -s -X PATCH https://example.com/api/settings \
 ```
 
 - 可写白名单键：`site_name` / `site_desc` / `site_nav` / `site_social` / `social_logos` /
-  `site_logo` / `footer_text` / `friend_links` / `contact_enabled` / `contact_email`；
+  `site_logo` / `og_image` / `footer_text` / `friend_links` / `contact_enabled` / `contact_email`；
   非白名单键被忽略，全部被忽略时 400。
 - `site_nav` / `site_social` / `social_logos` / `friend_links` 为 JSON 字符串；
   校验规则与后台设置页一致（非法 JSON → 400）。

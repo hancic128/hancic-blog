@@ -43,6 +43,19 @@
       <p class="muted">前台导航栏圆形展示（建议正方形图片）</p>
     </div>
     <div class="field">
+      <label for="og-image">社交分享图（OG 图片）</label>
+      <div class="logo-picker">
+        <img id="og-preview" class="og-preview" src="{{ form.og_image }}" alt="社交分享图预览"{% if not form.og_image %} hidden{% endif %}>
+        <div class="logo-actions">
+          <button type="button" class="btn btn-sm" id="og-upload">上传图片</button>
+          <button type="button" class="btn btn-sm" id="og-browse">从附件库选择</button>
+          <button type="button" class="btn btn-sm" id="og-clear"{% if not form.og_image %} hidden{% endif %}>清除</button>
+        </div>
+        <input type="hidden" name="og_image" id="og_image" value="{{ form.og_image }}">
+      </div>
+      <p class="muted">社交分享卡片图（og:image）；留空则沿用站点 Logo。建议 1200×630，支持 jpg/png/webp</p>
+    </div>
+    <div class="field">
       <label for="footer-text">页脚文本</label>
       <input id="footer-text" name="footer_text" value="{{ form.footer_text }}" placeholder="如 ICP 备案号 / 版权信息" maxlength="100">
       <p class="muted">显示在页脚版权行右侧，常用于备案号</p>
@@ -134,31 +147,39 @@ window.__ALL_POSTS__ = {{ all_posts_json | safe }};
 </script>
 {% endif %}
 <script>
-// 站点 Logo：上传 / 从附件库选择 / 清除（复用公共图片选择器 hancicPickImage）
+// 图片选择器（站点 Logo / 社交分享图共用）：上传、从附件库选择、清除
+// 复用公共图片选择器 hancicPickImage（内部已含上传与附件库弹窗）
 (function () {
   'use strict';
-  var input = document.getElementById('site_logo');
-  var preview = document.getElementById('logo-preview');
-  var clearBtn = document.getElementById('logo-clear');
-  if (!input || !preview) return;
-  function setLogo(url) {
-    input.value = url;
-    if (url) {
-      preview.src = url;
-      preview.hidden = false;
-      clearBtn.hidden = false;
-    } else {
-      preview.hidden = true;
-      clearBtn.hidden = true;
+  // ids：hidden input（存路径）、预览图、清除按钮、上传按钮、从附件库选择按钮的 id
+  function bindImagePicker(ids) {
+    var input = document.getElementById(ids.input);
+    var preview = document.getElementById(ids.preview);
+    var clearBtn = document.getElementById(ids.clear);
+    var uploadBtn = document.getElementById(ids.upload);
+    var browseBtn = document.getElementById(ids.browse);
+    if (!input || !preview || !clearBtn || !uploadBtn || !browseBtn) return;
+    function setUrl(url) {
+      input.value = url;
+      if (url) {
+        preview.src = url;
+        preview.hidden = false;
+        clearBtn.hidden = false;
+      } else {
+        preview.hidden = true;
+        clearBtn.hidden = true;
+      }
     }
+    uploadBtn.addEventListener('click', function () {
+      window.hancicPickImage(setUrl);
+    });
+    browseBtn.addEventListener('click', function () {
+      window.hancicPickImage(setUrl);
+    });
+    clearBtn.addEventListener('click', function () { setUrl(''); });
   }
-  document.getElementById('logo-upload').addEventListener('click', function () {
-    window.hancicPickImage(setLogo);
-  });
-  document.getElementById('logo-browse').addEventListener('click', function () {
-    window.hancicPickImage(setLogo);
-  });
-  clearBtn.addEventListener('click', function () { setLogo(''); });
+  bindImagePicker({ input: 'site_logo', preview: 'logo-preview', clear: 'logo-clear', upload: 'logo-upload', browse: 'logo-browse' });
+  bindImagePicker({ input: 'og_image', preview: 'og-preview', clear: 'og-clear', upload: 'og-upload', browse: 'og-browse' });
 })();
 </script>
 {% endblock %}

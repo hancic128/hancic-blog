@@ -83,6 +83,7 @@ pub async fn site_context(
             "site_social",
             "social_logos",
             "site_logo",
+            "og_image",
             "active_theme",
             "theme_mode",
             "footer_text",
@@ -220,6 +221,21 @@ pub async fn site_context(
     // 邮件订阅：后台「订阅管理」总开关，默认关闭。
     let email_sub_enabled = s.get("email_sub_enabled").map(String::as_str) == Some("1");
 
+    // 社交分享图（og:image）：独立设置的 og_image 优先，为空回退站点 Logo
+    // —— 未单独配置时与既有行为完全一致（分享图仍是 Logo）
+    let og_image = {
+        let dedicated = s.get("og_image").map(String::as_str).unwrap_or("").trim();
+        if dedicated.is_empty() {
+            s.get("site_logo")
+                .map(String::as_str)
+                .unwrap_or("")
+                .trim()
+                .to_string()
+        } else {
+            dedicated.to_string()
+        }
+    };
+
     ctx.insert(
         "site",
         &json!({
@@ -232,6 +248,7 @@ pub async fn site_context(
             "social_links": social_links,
             "social_qrs": social_qrs,
             "logo": s.get("site_logo").map(String::as_str).unwrap_or(""),
+            "og_image": og_image,
             "active_theme": active_theme,
             "mode": s.get("theme_mode").map(String::as_str).unwrap_or("auto"),
             "date_format": s.get("date_format").map(String::as_str).unwrap_or("datetime"),
@@ -533,7 +550,7 @@ async fn post_page(
                 .and_then(|v| v.as_str())
                 .unwrap_or("我的博客"),
             &state.config.site_url,
-            site.and_then(|v| v.get_from_path("logo"))
+            site.and_then(|v| v.get_from_path("og_image"))
                 .and_then(|v| v.as_str())
                 .filter(|l| !l.trim().is_empty()),
         );
@@ -643,7 +660,7 @@ async fn page_page(
                 .and_then(|v| v.as_str())
                 .unwrap_or("我的博客"),
             &state.config.site_url,
-            site.and_then(|v| v.get_from_path("logo"))
+            site.and_then(|v| v.get_from_path("og_image"))
                 .and_then(|v| v.as_str())
                 .filter(|l| !l.trim().is_empty()),
         );
@@ -696,7 +713,7 @@ async fn about_page(
                 .and_then(|v| v.as_str())
                 .unwrap_or("我的博客"),
             &state.config.site_url,
-            site.and_then(|v| v.get_from_path("logo"))
+            site.and_then(|v| v.get_from_path("og_image"))
                 .and_then(|v| v.as_str())
                 .filter(|l| !l.trim().is_empty()),
         );
@@ -1684,6 +1701,15 @@ pub fn absolute_url(site_url: Option<&str>, path: &str) -> Option<String> {
     Some(format!("{origin}{path}"))
 }
 
+/// 分享图绝对地址：站内路径补全站点源站；已是完整 URL（或协议相对）的原样保留
+/// —— og:image 允许配外链图，当成站内路径拼接会得到非法地址
+fn share_image_url(site_url: Option<&str>, path: &str) -> Option<String> {
+    if path.starts_with("http://") || path.starts_with("https://") || path.starts_with("//") {
+        return Some(path.to_string());
+    }
+    absolute_url(site_url, path)
+}
+
 /// 剥离 HTML 标签并解码常见 HTML 实体的纯文本摘要（≤ max_chars 字符）。
 /// 实体解码覆盖分享摘要常见的命名实体（`&amp;` `&lt;` `&gt;` `&quot;`
 /// `&apos;` `&nbsp;` 及常用排版实体）与数字引用（`&#NN;` / `&#xHH;`）；
@@ -1825,14 +1851,15 @@ pub fn share_context(
     canonical_path: &str,
     site_name: &str,
     site_url: &str,
-    logo_path: Option<&str>,
+    og_image_path: Option<&str>,
 ) -> Value {
     let normalized_site = normalized_site_url(site_url);
     let canonical_url = absolute_url(normalized_site.as_deref(), canonical_path);
-    let og_image = logo_path
+    // 分享图：调用方已按「og_image 优先、为空回退站点 Logo」解析好路径
+    let og_image = og_image_path
         .map(str::trim)
         .filter(|path| !path.is_empty())
-        .and_then(|path| absolute_url(normalized_site.as_deref(), path));
+        .and_then(|path| share_image_url(normalized_site.as_deref(), path));
     json!({
         "title": title,
         "description": share_summary(excerpt, content_md),

@@ -4,8 +4,31 @@
 
 ## [Unreleased]
 
+### 新增
+
+- **品牌视觉资产（寒蝉「折翼 H」）**：新增品牌标志与整套图标资产，统一站点识别：
+  - 标志（`themes/modern/static/brand/mark.svg`）：两竖为蝉之双翅立身、一横为双翅合拢的
+    V 形折（同时读作 H），中点菱形为翅缝，是唯一可换的强调色部件。
+  - 图标与清单：`favicon.ico`（16/32/48 三档内嵌）、`favicon.svg` 与 16–96 PNG、
+    `apple-touch-icon.png`(180)、`icon-192/512.png`、`icon-maskable-512.png`、
+    `avatar.png`、`site.webmanifest`。
+  - 分享卡片：`og-default.png` / `og-default-dark.png`（1200×630）与横版锁定组合
+    `lockup-horizontal.png`。
+  - 主题集成：`modern` 主题头部输出 SVG/PNG 多尺寸 favicon、apple-touch-icon、
+    manifest 与 `theme-color`；站点未配置 `site_logo` 时页头回退到内联品牌标志
+    （`currentColor` 跟随明暗、`var(--accent)` 跟随主题强调色）。
+  - `theme-color` / `og` 资产均随主题分发，切换主题不丢；旧水墨蝉插画归档至
+    `brand/legacy/` 保留为独立素材。
+- **社交分享图可独立配置**：新增站点设置 `og_image`（后台「站点设置 → 社交分享图」），
+  分享卡片（og:image）不再只能复用站点 Logo；留空时沿用原行为（回退 `site_logo`）。
+  支持外链图（完整 URL 原样保留）。`PATCH /api/settings` 白名单新增 `og_image`。
+- **品牌规范文档**：`design-system/hancic/BRAND.md`（标志含义、配色、资产清单、
+  OG 卡版式与维护方式）；资产生成器 `scripts/brand/`（`mark.js` 唯一定义源 +
+  `build.mjs` 导出全部光栅资产并同步页头内联 SVG）。
+
 ### 变更
 
+- **站点 Logo 展示形状**：`modern` 主题 `.site-logo` 由圆形改为 8px 圆角方，与方形图标资产一致。
 - **后台悬浮目录滚动时淡入、停止滚动后自动淡出**：仪表盘 / 访问分析 / 评论 / 订阅管理 /
   站点设置 / 系统设置 / 备份与恢复 页的悬浮目录在滚动停止约 1.4 秒后自动淡出，再次滚动
   重新淡入；鼠标悬停或键盘聚焦时保持显示。

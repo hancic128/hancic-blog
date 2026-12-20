@@ -18,13 +18,14 @@ use std::collections::HashMap;
 use tower_sessions::Session;
 
 /// 可写的站点设置键（与后台设置页表单一致）。
-const WRITABLE_KEYS: [&str; 12] = [
+const WRITABLE_KEYS: [&str; 13] = [
     "site_name",
     "site_desc",
     "site_nav",
     "site_social",
     "social_logos",
     "site_logo",
+    "og_image",
     "footer_text",
     "friend_links",
     "contact_enabled",
