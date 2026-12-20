@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 268" role="img" aria-label="异构能力塞进一个万能门面，展开后工具之间互不相干，选择成本只是从顶层挪到了展开后；按业务域拆成几个同质门面才是对的">
+  <title>异构不该藏进同一个门面</title>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M0,0 L10,5 L0,10 z" fill="currentColor"/>
+    </marker>
+  </defs>
+  <g stroke-linejoin="round">
+    <text x="30" y="32" font-size="14" fill="currentColor" fill-opacity="0.9" font-weight="600">硬塞进一个门面</text>
+    <rect x="30" y="46" width="270" height="60" rx="10" fill="none" stroke="currentColor" stroke-opacity="0.42" stroke-width="1.5"/>
+    <text x="165" y="74" font-size="14" fill="currentColor" fill-opacity="0.9" text-anchor="middle" font-weight="600">万能门面</text>
+    <text x="165" y="94" font-size="12" fill="currentColor" fill-opacity="0.55" text-anchor="middle">靠 type 参数分发</text>
+    <line x1="165" y1="106" x2="165" y2="126" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.5" marker-end="url(#arrow)"/>
+    <rect x="30" y="130" width="270" height="88" rx="10" fill="#d97706" fill-opacity="0.06"/>
+    <rect x="30" y="130" width="270" height="88" rx="10" fill="none" stroke="#d97706" stroke-opacity="0.42" stroke-width="1.5"/>
+    <text x="165" y="158" font-size="14" fill="currentColor" fill-opacity="0.9" text-anchor="middle" font-weight="600">展开后互不相干</text>
+    <text x="165" y="180" font-size="12" fill="currentColor" fill-opacity="0.55" text-anchor="middle">行情 财务 资金流 期权</text>
+    <text x="165" y="200" font-size="12" fill="currentColor" fill-opacity="0.55" text-anchor="middle">选择成本只是挪了位置</text>
+
+    <text x="420" y="32" font-size="14" fill="currentColor" fill-opacity="0.9" font-weight="600">按业务域拆</text>
+    <rect x="420" y="46" width="270" height="60" rx="10" fill="none" stroke="currentColor" stroke-opacity="0.42" stroke-width="1.5"/>
+    <text x="555" y="74" font-size="14" fill="currentColor" fill-opacity="0.9" text-anchor="middle" font-weight="600">顶层几个门面</text>
+    <text x="555" y="94" font-size="12" fill="currentColor" fill-opacity="0.55" text-anchor="middle">每个域自己同质</text>
+    <line x1="555" y1="106" x2="555" y2="126" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.5" marker-end="url(#arrow)"/>
+    <rect x="420" y="130" width="270" height="88" rx="10" fill="#d97706" fill-opacity="0.06"/>
+    <rect x="420" y="130" width="270" height="88" rx="10" fill="none" stroke="#d97706" stroke-opacity="0.42" stroke-width="1.5"/>
+    <text x="555" y="158" font-size="14" fill="currentColor" fill-opacity="0.9" text-anchor="middle" font-weight="600">展开后是一族</text>
+    <text x="555" y="180" font-size="12" fill="currentColor" fill-opacity="0.55" text-anchor="middle">逻辑相近 参数相似</text>
+    <text x="555" y="200" font-size="12" fill="currentColor" fill-opacity="0.55" text-anchor="middle">边界清楚 能选出来</text>
+
+    <text x="360" y="246" font-size="13" fill="currentColor" fill-opacity="0.55" text-anchor="middle">该拆的是域，不是加门面</text>
+  </g>
+</svg>
