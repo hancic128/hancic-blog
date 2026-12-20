@@ -29,20 +29,20 @@ test("访问分析页：板块齐全、热力图铺满 7×24 格", async ({ page
     await expect(page.getByRole("heading", { name: new RegExp(heading) })).toHaveCount(1);
   }
 
-  // 统计卡：独立访客 / 真实阅读 / 新访客 / 回访访客 / 爬虫 / 人均阅读
-  await expect(page.locator(".analytics-stat-grid .stat-card")).toHaveCount(6);
-  for (const label of ["独立访客", "新访客", "回访访客"]) {
+  // 统计卡：独立访客 / 真实阅读 / 新访客 / 回访访客 / 爬虫 / 人均阅读 / AI 助手引荐 / AI 爬虫
+  await expect(page.locator(".analytics-stat-grid .stat-card")).toHaveCount(8);
+  for (const label of ["独立访客", "新访客", "回访访客", "AI 助手引荐访问", "AI 爬虫抓取"]) {
     await expect(page.locator(".analytics-stat-grid")).toContainText(label);
   }
 
-  // 卡片排成两行三列（基础 .stat-grid 规则的 span 3 会盖过本页的 span 2，
+  // 卡片排成两行四列（基础 .stat-grid 规则的 span 2 会盖过本页的 span 1，
   // 曾排成 3+2+1 的锯齿形）——比较同一行内各卡片的纵坐标
   const tops = await page
     .locator(".analytics-stat-grid .stat-card")
     .evaluateAll((els) => els.map((el) => Math.round(el.getBoundingClientRect().top)));
   expect(new Set(tops).size).toBe(2); // 两行
-  expect(tops.slice(0, 3).every((t) => t === tops[0])).toBe(true); // 前三张同行
-  expect(tops.slice(3).every((t) => t === tops[3])).toBe(true); // 后三张同行
+  expect(tops.slice(0, 4).every((t) => t === tops[0])).toBe(true); // 前四张同行
+  expect(tops.slice(4).every((t) => t === tops[4])).toBe(true); // 后四张同行
 
   // 热力图：7 行（周一至周日）× 24 列
   const heatmap = page.locator("#heatmap");
