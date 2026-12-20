@@ -148,7 +148,7 @@ async fn analytics_page_reports_all_dimensions() {
     }
     // 滚动后显示的悬浮目录（复用 .api-toc 样式）与锚点
     assert!(html.contains(r#"class="api-toc analytics-toc""#), "应含访问分析悬浮目录");
-    assert!(html.contains(r#"href="#analytics-sources""#), "目录应锚定来源明细");
+    assert!(html.contains(r##"href="#analytics-sources""##), "目录应锚定来源明细");
     // 来源页面路径可点击：拼成完整 URL（https://域名+路径）
     assert!(
         html.contains("https://www.google.com/search?q=rust+blog"),
