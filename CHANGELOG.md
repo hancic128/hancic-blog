@@ -2,6 +2,14 @@
 
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 与 [Semantic Versioning](https://semver.org/lang/zh-CN/)。
 
+## [Unreleased]
+
+### 修复
+
+- **腾讯云 SES 签名缺空查询串行**：TC3 的 CanonicalRequest 少了 CanonicalQueryString 的空行
+  （应为 `POST\n/\n\n...`），真实腾讯云返回 `AuthFailure.SignatureFailure`；补上该空行并更正
+  签名测试向量（此前向量是按同一错误实现算出来的，未能发现）。
+
 ## [1.3.1] - 2026-12-20
 
 ### 新增

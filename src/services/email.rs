@@ -389,8 +389,10 @@ pub fn tencent_authorization(
     // canonical headers 末尾保留换行（TC3 要求）
     let canonical_headers = format!("content-type:{CONTENT_TYPE_JSON}\nhost:{host}\n");
     let signed_headers = "content-type;host";
+    // CanonicalQueryString 为空，但它在 CanonicalRequest 里仍占一行：
+    // `POST\n/\n<query>\n<headers>\n<signed>\n<hash>`，漏掉这个空行会让签名对不上。
     let canonical_request = format!(
-        "POST\n/\n{canonical_headers}\n{signed_headers}\n{}",
+        "POST\n/\n\n{canonical_headers}\n{signed_headers}\n{}",
         sha256_hex(payload.as_bytes())
     );
     let scope = format!("{date}/{TENCENT_SERVICE}/tc3_request");
@@ -545,7 +547,7 @@ mod tests {
             auth,
             "TC3-HMAC-SHA256 Credential=testid/2026-12-20/ses/tc3_request, \
              SignedHeaders=content-type;host, \
-             Signature=9d08c1fc362b5290d24ad6586cda5d0a43dba09edc34860a00eb8d7988aa1fbb"
+             Signature=d062467637c68293cc9af0368d44134c711d669efecdc8c487b0d9c85697ac7b"
         );
     }
 
