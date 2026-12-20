@@ -105,6 +105,7 @@ pub async fn init(data_dir: &Path) -> Result<Db, sqlx::Error> {
     ensure_column_sort(&pool).await?;
     ensure_column_description(&pool).await?;
     ensure_trail_sha256(&pool).await?;
+    ensure_subscriber_confirm_group(&pool).await?;
     ensure_like_schema(&pool).await?;
     ensure_page_view_source(&pool).await?;
     ensure_analytics_schema(&pool).await?;
@@ -152,6 +153,27 @@ async fn ensure_trail_sha256(pool: &Db) -> Result<(), sqlx::Error> {
     sqlx::raw_sql(
         "CREATE UNIQUE INDEX IF NOT EXISTS idx_trails_sha256 \
          ON trails(sha256) WHERE sha256 IS NOT NULL",
+    )
+    .execute(pool)
+    .await?;
+    Ok(())
+}
+
+/// subscribers 表加 `confirm_group` 列（幂等：多选范围一次提交共用一个确认令牌，
+/// 旧行默认空串，仍按各自的 `token` 确认）。
+async fn ensure_subscriber_confirm_group(pool: &Db) -> Result<(), sqlx::Error> {
+    let has: (i64,) = sqlx::query_as(
+        "SELECT COUNT(*) FROM pragma_table_info('subscribers') WHERE name = 'confirm_group'",
+    )
+    .fetch_one(pool)
+    .await?;
+    if has.0 == 0 {
+        sqlx::raw_sql("ALTER TABLE subscribers ADD COLUMN confirm_group TEXT NOT NULL DEFAULT ''")
+            .execute(pool)
+            .await?;
+    }
+    sqlx::raw_sql(
+        "CREATE INDEX IF NOT EXISTS idx_subscribers_confirm_group ON subscribers(confirm_group)",
     )
     .execute(pool)
     .await?;

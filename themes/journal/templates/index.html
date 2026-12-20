@@ -54,6 +54,12 @@
 
   {# 右侧导航：最热专栏 + 本页锚点 #}
   <aside class="layout-side">
+    {% if site.feed.enabled or site.email_sub.enabled %}
+    <a class="side-subscribe" href="{{ base_path }}/subscribe">
+      <svg class="side-subscribe-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 11a9 9 0 0 1 9 9"/><path d="M4 4a16 16 0 0 1 16 16"/><circle cx="5" cy="19" r="1"/></svg>
+      <span>订阅更新</span>
+    </a>
+    {% endif %}
     {% if hot_columns and site.show_columns %}
     <div class="side-card">
       <h4 class="side-title">最热专栏</h4>

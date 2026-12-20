@@ -1,4 +1,4 @@
-{# 订阅页：邮件订阅（开启时）+ 全站 / 分类 / 专栏 / 标签的 RSS 与 Atom 订阅源（开启时） #}
+{# 订阅页：邮件订阅（开启时）+ 全站 / 分类 / 专栏的 RSS 与 Atom 订阅源（开启时） #}
 {% include "partials/header.html" %}
 <div class="layout-two-col">
   <main class="layout-main">
@@ -20,20 +20,43 @@
           <span>邮箱地址</span>
           <input type="email" name="email" required maxlength="254" placeholder="you@example.com" value="{{ sub_email }}">
         </label>
-        <label class="subscribe-field">
-          <span>订阅范围</span>
-          <select name="scope">
+        <div class="subscribe-field">
+          <span>订阅范围（可多选）</span>
+          <div class="subscribe-scopes">
             {% for s in sub_scopes %}
-            <option value="{{ s.value }}"{% if s.value == sub_scope %} selected{% endif %}>{{ s.label }}</option>
+            <label class="subscribe-scope">
+              <input type="checkbox" name="scope" value="{{ s.value }}"{% if s.selected %} checked{% endif %}>
+              <span>{{ s.label }}</span>
+            </label>
             {% endfor %}
-          </select>
-        </label>
+          </div>
+        </div>
         <label class="subscribe-agree">
           <input type="checkbox" name="agree" value="1" required>
           <span>我同意接收本站的文章更新邮件，并可随时退订</span>
         </label>
         <button type="submit" class="subscribe-submit">订阅</button>
       </form>
+      <script>
+        (function () {
+          var form = document.querySelector('.subscribe-form');
+          if (!form) return;
+          var all = form.querySelector('input[name="scope"][value="all"]');
+          if (!all) return;
+          var others = Array.prototype.slice.call(form.querySelectorAll('input[name="scope"]')).filter(function (b) { return b !== all; });
+          function sync() {
+            others.forEach(function (b) {
+              b.disabled = all.checked;
+              if (all.checked) b.checked = false;
+            });
+          }
+          all.addEventListener('change', sync);
+          others.forEach(function (b) {
+            b.addEventListener('change', function () { if (b.checked) all.checked = false; });
+          });
+          sync();
+        })();
+      </script>
       {% endif %}
 
       {% if site.feed.enabled %}
@@ -72,17 +95,6 @@
       </ul>
       {% endif %}
 
-      {% if feeds.tags %}
-      <h2>标签</h2>
-      <ul class="subscribe-list">
-        {% for t in feeds.tags %}
-        <li>
-          <a href="{{ t.page }}">{{ t.name }}</a>
-          <span class="subscribe-links"><a href="{{ t.rss }}">RSS</a> · <a href="{{ t.atom }}">Atom</a></span>
-        </li>
-        {% endfor %}
-      </ul>
-      {% endif %}
       {% endif %}
     </article>
   </main>

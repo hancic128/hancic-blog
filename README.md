@@ -13,7 +13,7 @@
 - **后台**：仪表盘与访问分析、分类/专栏/主题管理、站点设置、订阅管理、备份恢复、Halo 数据迁移
 - **开放**：REST API + MCP Server，可被 AI 工具直接调用
 - **评论**：可接 remark42，文章显示评论数，后台「评论审核」集中处理待审/已发布评论
-- **订阅**：RSS / Atom 订阅源（全站 / 分类 / 专栏 / 标签）+ 邮件订阅（阿里云 DirectMail / 腾讯云 SES），后台「订阅管理」统一配置
+- **订阅**：RSS / Atom 订阅源（全站 / 分类 / 专栏）+ 邮件订阅（阿里云 DirectMail / 腾讯云 SES），后台「订阅管理」统一配置
 
 [![Deploy](https://github.com/hancic128/hancic-blog/actions/workflows/deploy.yml/badge.svg)](https://github.com/hancic128/hancic-blog/actions/workflows/deploy.yml)
 
@@ -159,20 +159,21 @@ docker compose build && docker compose up -d
 
 ### 📬 文章订阅（RSS / Atom / 邮件）
 
-前台 `/subscribe` 为订阅总览页（RSS 与邮件订阅任一开启即可访问），所有主题页脚有「订阅」入口，
-`<head>` 输出 RSS / Atom 自动发现（分类 / 专栏 / 标签页额外给出该范围订阅源），
+前台 `/subscribe` 为订阅总览页（RSS 与邮件订阅任一开启即可访问），首页右侧栏「最热专栏」上方有「订阅更新」按钮，
+所有主题页脚也有「订阅」入口；`<head>` 输出 RSS / Atom 自动发现（分类 / 专栏页额外给出该范围订阅源），
 后台侧栏 **「订阅管理」**（`/admin/subscriptions`）统一配置：
 
 - **RSS / Atom**（`settings.rss_enabled`，默认开启）：`/feed.xml`、`/atom.xml` 及
-  `/category/{slug}/`、`/column/{slug}/`、`/tag/{slug}/` 下的 `feed.xml` / `atom.xml`，
-  取最近 30 篇已发布文章；关闭后订阅源与订阅页 404、主题隐藏入口。
+  `/category/{slug}/`、`/column/{slug}/` 下的 `feed.xml` / `atom.xml`，
+  取最近 30 篇已发布文章（不提供标签订阅源）；关闭后订阅源与订阅页 404、主题隐藏入口。
 - **邮件订阅**（`settings.email_sub_enabled`，默认关闭）：支持
   **阿里云邮件推送 DirectMail**（`SingleSendMail`，HMAC-SHA1）与
   **腾讯云邮件推送 SES**（`SendEmail`，TC3-HMAC-SHA256）两套服务商，在后台「订阅管理」
   填写 AccessKey、发件人（及可选地域 / 每日上限）即可；支持「测试发送」验证配置。
-  读者订阅范围可选全部文章 / 分类 / 专栏，提交后需点击确认邮件中的链接（48 小时有效），
-  文章发布时自动发送通知（含专属退订链接；同一订阅者同一文章只发一次；每日发送上限按
-  站点时区自然日计数），后台可查看订阅者与发送记录。
+  订阅范围（全部文章 / 分类 / 专栏）可多选：勾选「全部文章」时其它范围不再需要，
+  一次提交只发一封确认邮件（一个链接激活全部所选范围，48 小时有效）；确认「全部文章」后
+  自动清理该邮箱其它范围。文章发布时自动发送通知（含专属退订链接；同一邮箱同一文章只发一次；
+  每日发送上限按站点时区自然日计数），后台可查看订阅者与发送记录。
 - AccessKey Secret 只写不回显：后台表单留空表示保持原值；`GET /api/settings` 与
   `PATCH /api/settings` 响应中该字段脱敏为 `********`。
 

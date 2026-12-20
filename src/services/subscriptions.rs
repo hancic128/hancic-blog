@@ -1,8 +1,9 @@
 //! 邮件订阅服务：订阅者管理、双重确认 / 退订、发文通知投递。
 //!
 //! 流程：
-//! 1. 读者在 `/subscribe` 提交邮箱 + 订阅范围（`all` / `category:{slug}` / `column:{slug}`）
-//!    + 勾选同意 → 库中记 `pending` 并发送确认邮件；
+//! 1. 读者在 `/subscribe` 提交邮箱 + 订阅范围（可多选：`all` / `category:{slug}` / `column:{slug}`，
+//!    勾选 `all` 时其它范围忽略）+ 勾选同意 → 库中按范围记 `pending`（共用 `confirm_group`）
+//!    并发送一封确认邮件；
 //! 2. 点击确认链接（[`confirm_subscription`]，48 小时内有效）→ `active`；
 //! 3. 文章发布时（[`notify_post_published`]）按范围匹配 `active` 订阅者逐封发送通知，
 //!    每封邮件页脚带该订阅者专属退订链接（`unsubscribe_token`）；
@@ -26,7 +27,7 @@ use rand::rngs::SysRng;
 use serde::Serialize;
 use serde_json::{Value, json};
 use sqlx::FromRow;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 /// 订阅范围：全部文章。
@@ -175,6 +176,22 @@ pub async fn scope_options(db: &Db) -> Result<Vec<Value>, AppError> {
     Ok(out)
 }
 
+/// 规范化多选范围：去空白、去重、保序；包含 `all` 时只保留 `all`。
+pub fn normalize_scopes(scopes: &[String]) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for raw in scopes {
+        let s = raw.trim();
+        if s.is_empty() || out.iter().any(|v| v == s) {
+            continue;
+        }
+        out.push(s.to_string());
+    }
+    if out.iter().any(|s| s == SCOPE_ALL) {
+        return vec![SCOPE_ALL.to_string()];
+    }
+    out
+}
+
 // ---------- 校验与工具 ----------
 
 /// 邮箱格式的务实校验：非空、≤254 字符、无空白/控制字符、单 `@`、域名含 `.`。
@@ -254,12 +271,13 @@ pub async fn delete_subscriber(db: &Db, id: i64) -> Result<(), AppError> {
 
 // ---------- 公开订阅 / 确认 / 退订 ----------
 
-/// 公开订阅：校验 → 写入 pending（已有 pending / unsubscribed 则重置令牌）→ 发送确认邮件。
+/// 公开订阅（可多选范围）：校验 → 写入 / 重置待确认范围的 pending 记录（共用确认组）
+/// → 发送一封确认邮件，邮件内列出本次需要确认的全部范围。
 pub async fn public_subscribe(
     db: &Db,
     config: &Config,
     email: &str,
-    scope: &str,
+    scopes: &[String],
     agree: bool,
 ) -> Result<SubscribeOutcome, String> {
     if !email_sub_enabled(db).await {
@@ -272,70 +290,111 @@ pub async fn public_subscribe(
     if !agree {
         return Err("请先勾选同意接收邮件".to_string());
     }
-    let scope = validate_scope(db, scope)
-        .await
-        .map_err(|e| format!("订阅范围校验失败: {}", e.message()))?
-        .ok_or_else(|| "订阅范围不存在".to_string())?;
+    let selected = normalize_scopes(scopes);
+    if selected.is_empty() {
+        return Err("请至少选择一个订阅范围".to_string());
+    }
+    let mut scopes: Vec<String> = Vec::with_capacity(selected.len());
+    for s in &selected {
+        let v = validate_scope(db, s)
+            .await
+            .map_err(|e| format!("订阅范围校验失败: {}", e.message()))?
+            .ok_or_else(|| "订阅范围不存在".to_string())?;
+        if !scopes.contains(&v) {
+            scopes.push(v);
+        }
+    }
+    // 包含「全部文章」时其它范围无需保留
+    if scopes.iter().any(|s| s == SCOPE_ALL) {
+        scopes = vec![SCOPE_ALL.to_string()];
+    }
 
-    let existing = sqlx::query_as::<_, Subscriber>(&format!(
-        "SELECT {SUBSCRIBER_COLUMNS} FROM subscribers WHERE email = ? AND scope = ?"
+    let existing: Vec<Subscriber> = sqlx::query_as::<_, Subscriber>(&format!(
+        "SELECT {SUBSCRIBER_COLUMNS} FROM subscribers WHERE email = ?"
     ))
     .bind(&email)
-    .bind(&scope)
-    .fetch_optional(db)
+    .fetch_all(db)
     .await
     .map_err(|e| format!("读取订阅记录失败: {e}"))?;
-    if let Some(sub) = &existing {
-        if sub.status == "active" {
-            return Ok(SubscribeOutcome::AlreadySubscribed);
-        }
-        // 防刷：同一邮箱 + 范围 60 秒内已发过确认邮件则不再重复发送
-        if sub.status == "pending" && Utc::now() - sub.created_at < Duration::seconds(60) {
-            return Ok(SubscribeOutcome::ConfirmationSent);
-        }
+    let by_scope: HashMap<&str, &Subscriber> =
+        existing.iter().map(|s| (s.scope.as_str(), s)).collect();
+
+    // 已 active 的范围无需再确认；仅对待确认 / 已退订 / 未存在的范围发确认
+    let actionable: Vec<&String> = scopes
+        .iter()
+        .filter(|scope| {
+            by_scope
+                .get(scope.as_str())
+                .is_none_or(|s| s.status != "active")
+        })
+        .collect();
+    if actionable.is_empty() {
+        return Ok(SubscribeOutcome::AlreadySubscribed);
+    }
+    // 防刷：待确认范围全部处于 60 秒冷却期内则不再重复发送确认邮件
+    let all_recent_pending = actionable.iter().all(|scope| {
+        by_scope.get(scope.as_str()).is_some_and(|sub| {
+            sub.status == "pending" && Utc::now() - sub.created_at < Duration::seconds(60)
+        })
+    });
+    if all_recent_pending {
+        return Ok(SubscribeOutcome::ConfirmationSent);
     }
 
     let cfg = EmailConfig::from_settings(db)
         .await
         .map_err(|e| format!("读取邮件配置失败: {}", e.message()))?
         .ok_or_else(|| "邮件推送尚未配置，暂无法订阅".to_string())?;
-    let token = random_token().map_err(|e| e.message().to_string())?;
-    let unsub_token = random_token().map_err(|e| e.message().to_string())?;
+    let group_token = random_token().map_err(|e| e.message().to_string())?;
     let now = now_str();
-    let sub_id = match existing {
-        Some(sub) => {
-            sqlx::query(
-                "UPDATE subscribers SET status = 'pending', token = ?, unsubscribe_token = ?, \
-                 created_at = ?, confirmed_at = NULL, unsubscribed_at = NULL WHERE id = ?",
-            )
-            .bind(&token)
-            .bind(&unsub_token)
-            .bind(&now)
-            .bind(sub.id)
-            .execute(db)
-            .await
-            .map_err(|e| format!("更新订阅记录失败: {e}"))?;
-            sub.id
+    for scope in &actionable {
+        let token = random_token().map_err(|e| e.message().to_string())?;
+        let unsub_token = random_token().map_err(|e| e.message().to_string())?;
+        match by_scope.get(scope.as_str()) {
+            Some(sub) => {
+                sqlx::query(
+                    "UPDATE subscribers SET status = 'pending', token = ?, confirm_group = ?, \
+                     unsubscribe_token = ?, created_at = ?, confirmed_at = NULL, \
+                     unsubscribed_at = NULL WHERE id = ?",
+                )
+                .bind(&token)
+                .bind(&group_token)
+                .bind(&unsub_token)
+                .bind(&now)
+                .bind(sub.id)
+                .execute(db)
+                .await
+                .map_err(|e| format!("更新订阅记录失败: {e}"))?;
+            }
+            None => {
+                sqlx::query(
+                    "INSERT INTO subscribers(email, scope, status, token, confirm_group, \
+                     unsubscribe_token, created_at) VALUES (?, ?, 'pending', ?, ?, ?, ?)",
+                )
+                .bind(&email)
+                .bind(scope)
+                .bind(&token)
+                .bind(&group_token)
+                .bind(&unsub_token)
+                .bind(&now)
+                .execute(db)
+                .await
+                .map_err(|e| format!("写入订阅记录失败: {e}"))?;
+            }
         }
-        None => sqlx::query(
-            "INSERT INTO subscribers(email, scope, status, token, unsubscribe_token, created_at) \
-             VALUES (?, ?, 'pending', ?, ?, ?)",
-        )
-        .bind(&email)
-        .bind(&scope)
-        .bind(&token)
-        .bind(&unsub_token)
-        .bind(&now)
-        .execute(db)
-        .await
-        .map_err(|e| format!("写入订阅记录失败: {e}"))?
-        .last_insert_rowid(),
-    };
-    let _ = sub_id;
+    }
 
     let site = site_name(db).await;
-    let label = scope_label(db, &scope).await;
-    let confirm_url = format!("{}/subscribe/confirm?token={}", public_base(config), token);
+    let mut labels = Vec::with_capacity(actionable.len());
+    for scope in &actionable {
+        labels.push(scope_label(db, scope).await);
+    }
+    let label = labels.join("、");
+    let confirm_url = format!(
+        "{}/subscribe/confirm?token={}",
+        public_base(config),
+        group_token
+    );
     let msg = confirm_message(&site, &label, &confirm_url, &email);
     let client = email::client()?;
     email::send(&cfg, &client, &msg).await.map_err(|e| {
@@ -345,28 +404,66 @@ pub async fn public_subscribe(
     Ok(SubscribeOutcome::ConfirmationSent)
 }
 
-/// 点击邮件中的确认链接：`pending` → `active`（48 小时内有效）。
+/// 点击邮件中的确认链接：同一确认组的 `pending` → `active`（48 小时内有效）。
+///
+/// 兼容旧链接：`confirm_group` 查不到时按旧 `token` 列查找。
 pub async fn confirm_subscription(db: &Db, token: &str) -> Result<ConfirmOutcome, AppError> {
     let token = token.trim();
     if token.is_empty() {
         return Ok(ConfirmOutcome::Invalid);
     }
-    let Some(sub) = get_by_column(db, "token", token).await? else {
-        return Ok(ConfirmOutcome::Invalid);
-    };
-    match sub.status.as_str() {
-        "active" => return Ok(ConfirmOutcome::AlreadyConfirmed),
-        "unsubscribed" => return Ok(ConfirmOutcome::Invalid),
-        _ => {}
+    let sql =
+        format!("SELECT {SUBSCRIBER_COLUMNS} FROM subscribers WHERE confirm_group = ? ORDER BY id");
+    let mut subs: Vec<Subscriber> = sqlx::query_as::<_, Subscriber>(&sql)
+        .bind(token)
+        .fetch_all(db)
+        .await?;
+    if subs.is_empty() {
+        match get_by_column(db, "token", token).await? {
+            Some(sub) => subs.push(sub),
+            None => return Ok(ConfirmOutcome::Invalid),
+        }
     }
-    if Utc::now() - sub.created_at > Duration::hours(CONFIRM_TTL_HOURS) {
+    let pending: Vec<&Subscriber> = subs.iter().filter(|s| s.status == "pending").collect();
+    if pending.is_empty() {
+        if subs.iter().all(|s| s.status == "active") {
+            return Ok(ConfirmOutcome::AlreadyConfirmed);
+        }
+        return Ok(ConfirmOutcome::Invalid);
+    }
+    let now = Utc::now();
+    let live: Vec<&Subscriber> = pending
+        .into_iter()
+        .filter(|s| now - s.created_at <= Duration::hours(CONFIRM_TTL_HOURS))
+        .collect();
+    if live.is_empty() {
         return Ok(ConfirmOutcome::Expired);
     }
-    sqlx::query("UPDATE subscribers SET status = 'active', confirmed_at = ? WHERE id = ?")
-        .bind(now_str())
-        .bind(sub.id)
+    let now_s = now_str();
+    for sub in &live {
+        sqlx::query("UPDATE subscribers SET status = 'active', confirmed_at = ? WHERE id = ?")
+            .bind(&now_s)
+            .bind(sub.id)
+            .execute(db)
+            .await?;
+    }
+    // 该邮箱一旦确认「全部文章」，其它范围即为冗余，直接清理避免重复通知
+    let has_all: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM subscribers WHERE email = ? AND scope = ? AND status = 'active'",
+    )
+    .bind(&subs[0].email)
+    .bind(SCOPE_ALL)
+    .fetch_one(db)
+    .await?;
+    if has_all > 0 {
+        sqlx::query(
+            "DELETE FROM subscribers WHERE email = ? AND scope <> ? AND status IN ('active', 'pending')",
+        )
+        .bind(&subs[0].email)
+        .bind(SCOPE_ALL)
         .execute(db)
         .await?;
+    }
     Ok(ConfirmOutcome::Confirmed)
 }
 
@@ -522,7 +619,7 @@ async fn matching_scopes(db: &Db, post: &Post) -> Result<Vec<String>, AppError> 
 /// 文章发布后向匹配的 `active` 订阅者发送通知邮件。
 ///
 /// - 仅已发布普通文章（`PostType::Post`）触发；邮件订阅未开启 / 推送未配置时跳过；
-/// - 同一订阅者同一文章只发一次（按 successful 记录去重）；
+/// - 同一订阅者（按邮箱）同一文章只发一次（按 successful 记录去重）；
 /// - 每日发送上限（`email_daily_limit`，按站点时区自然日）用尽后跳过剩余收件人。
 pub async fn notify_post_published(
     db: &Db,
@@ -545,9 +642,12 @@ pub async fn notify_post_published(
     let sql =
         format!("SELECT {SUBSCRIBER_COLUMNS} FROM subscribers WHERE status = 'active' ORDER BY id");
     let all_subs: Vec<Subscriber> = sqlx::query_as::<_, Subscriber>(&sql).fetch_all(db).await?;
+    // 同一邮箱可能订阅了多个会命中本文章的范围：按邮箱去重，只发一封
+    let mut seen_emails = HashSet::new();
     let targets: Vec<Subscriber> = all_subs
         .into_iter()
         .filter(|s| scopes.contains(&s.scope))
+        .filter(|s| seen_emails.insert(s.email.clone()))
         .collect();
     summary.matched = targets.len();
     if targets.is_empty() {
@@ -574,9 +674,9 @@ pub async fn notify_post_published(
         }
         let already: i64 = sqlx::query_scalar(
             "SELECT COUNT(*) FROM subscriber_deliveries \
-             WHERE subscriber_id = ? AND post_id = ? AND status = 'sent'",
+             WHERE email = ? AND post_id = ? AND status = 'sent'",
         )
-        .bind(sub.id)
+        .bind(&sub.email)
         .bind(post.id)
         .fetch_one(db)
         .await?;
