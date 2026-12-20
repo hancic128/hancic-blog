@@ -91,6 +91,9 @@
 
 - 腾讯云 `TemplateData` 总长上限 **800 字节**，程序会自动截断 `summary` / `title` / `label` / `site` 保证不超限。
 - 三项留空时按 Simple 直发（需账号具备自定义发送权限）；阿里云 DirectMail 不使用这三个模板 ID。
+- 邮件正文顶部统一带品牌头像：阿里云 DirectMail 的 HTML 由程序拼入
+  `{site_url}/theme/modern/static/brand/avatar.png`；腾讯云 SES 模板内写死同一固定地址
+  `https://blog.hancic.site/theme/modern/static/brand/avatar.png`（模板审核要求固定域名）。
 
 ### 订阅流程
 

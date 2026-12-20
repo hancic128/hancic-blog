@@ -242,6 +242,10 @@ async fn aliyun_subscribe_confirm_and_unsubscribe_flow() {
     assert!(form_value(&pairs, "Subject").contains("请确认订阅"));
     assert!(!form_value(&pairs, "Signature").is_empty());
     let html_body = form_value(&pairs, "HtmlBody");
+    assert!(
+        html_body.contains("https://example.test/theme/modern/static/brand/avatar.png"),
+        "确认邮件正文应带品牌头像: {html_body}"
+    );
     let marker = "/subscribe/confirm?token=";
     let start = html_body.find(marker).expect("确认邮件应含确认链接") + marker.len();
     let token: String = html_body[start..]
@@ -796,6 +800,10 @@ async fn tencent_notify_matches_scopes_and_dedupes() {
             html.contains("/subscribe/unsubscribe?token="),
             "邮件正文应含退订链接: {html}"
         );
+        assert!(
+            html.contains("https://example.test/theme/modern/static/brand/avatar.png"),
+            "通知邮件正文应带品牌头像: {html}"
+        );
         if to == "a@example.com" {
             assert!(
                 html.contains(&unsub_a),
@@ -951,7 +959,7 @@ async fn tencent_templates_drive_confirm_notify_and_test_send() {
     assert_eq!(confirm_group.len(), 48);
 
     // 测试邮件：走模板 245494，只带 site 变量
-    subscriptions::send_test_email(&pool, "t@example.com")
+    subscriptions::send_test_email(&pool, &cfg, "t@example.com")
         .await
         .unwrap();
     let reqs = captured.lock().unwrap().clone();
