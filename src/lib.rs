@@ -23,6 +23,7 @@ use chrono::{DateTime, Utc};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use tera::Tera;
+use tower_http::compression::CompressionLayer;
 use tower_http::services::ServeDir;
 
 pub async fn app(config: Config) -> Result<Router, AppError> {
@@ -116,6 +117,9 @@ pub async fn app(config: Config) -> Result<Router, AppError> {
         )
         .merge(web::front::routes())
         .fallback(web::front::not_found)
+        // 文本类响应（HTML / CSS / JS / JSON）按 Accept-Encoding 压缩：
+        // 主题的 hljs/mermaid 体积很大，未压缩时首屏传输耗时明显。
+        .layer(CompressionLayer::new())
         .layer(session::session_layer(&db))
         .with_state(state))
 }

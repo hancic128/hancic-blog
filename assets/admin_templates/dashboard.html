@@ -23,7 +23,17 @@
 </div>
 
 <div class="panel">
-  <section class="panel-section">
+  <nav class="api-toc analytics-toc" aria-label="仪表盘目录">
+    <h3>目录</h3>
+    <ul>
+      <li><a href="#dash-stats">概览数据</a></li>
+      <li><a href="#dash-trend">阅读 / 点赞 / 评论趋势</a></li>
+      <li><a href="#dash-ranking">文章排行</a></li>
+      <li><a href="#dash-region">地区分布</a></li>
+      <li><a href="#dash-sources">跳转来源</a></li>
+    </ul>
+  </nav>
+  <section class="panel-section" id="dash-stats">
 <div class="stat-grid">
   <div class="stat-card">
     <div class="stat-row">
@@ -94,7 +104,7 @@
 </div>
   </section>
 
-  <section class="panel-section">
+  <section class="panel-section" id="dash-trend">
   <h2>阅读 / 点赞 / 评论趋势 <small class="muted">{% if all %}全部时间{% else %}{{ from }} ~ {{ to }}{% endif %}（站点时区自然日）</small></h2>
   <form class="filter-bar" method="get" action="{{ base_path }}/admin">
     <div class="date-picker">
@@ -120,7 +130,7 @@
   <div class="chart-wrap"><canvas id="trend" role="img" aria-label="阅读量、点赞数与评论数趋势折线图"></canvas></div>
   </section>
 
-  <section class="panel-section">
+  <section class="panel-section" id="dash-ranking">
   <div class="ranking-head">
     <h2>文章排行 <small class="muted">全部时间 · Top 10</small></h2>
     <div class="ranking-metric" role="group" aria-label="排行指标">
@@ -155,7 +165,7 @@
   {% endif %}
   </section>
 
-  <section class="panel-section">
+  <section class="panel-section" id="dash-region">
   <h2>地区分布 <small class="muted">全部时间 · 全球</small></h2>
   {% if region_rows_any %}
   <div class="map-wrap" id="region-map" role="img" aria-label="全球阅读分布地图（悬停国家查看数值）"></div>
@@ -210,7 +220,7 @@
   {% endif %}
   </section>
 
-  <section class="panel-section">
+  <section class="panel-section" id="dash-sources">
   <h2>跳转来源 <small class="muted">全部时间</small></h2>
   {% if sources %}
   <div class="source-grid">

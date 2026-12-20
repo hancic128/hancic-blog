@@ -267,22 +267,74 @@
     });
   }
 
+  /* hljs / mermaid 体积很大，改为按需加载：页面没有对应代码块时不再下载 */
+  var themeScriptCache = {};
+  function themeStaticBase() {
+    if (window.HC_THEME_STATIC) return window.HC_THEME_STATIC;
+    var s = document.currentScript || document.querySelector('script[src*="/static/main.js"]');
+    if (!s || !s.src) return "";
+    return s.src.replace(/main\.js(\?.*)?$/, "");
+  }
+  function loadThemeScript(rel, onload) {
+    var url = themeStaticBase() + rel;
+    var entry = themeScriptCache[url];
+    if (!entry) {
+      entry = themeScriptCache[url] = { done: false, cbs: [] };
+      var el = document.createElement("script");
+      el.src = url;
+      el.async = true;
+      el.onload = function () {
+        entry.done = true;
+        var cbs = entry.cbs;
+        entry.cbs = [];
+        for (var i = 0; i < cbs.length; i++) cbs[i]();
+      };
+      el.onerror = function () { entry.cbs = []; };
+      document.head.appendChild(el);
+    }
+    if (entry.done) onload();
+    else entry.cbs.push(onload);
+  }
+
   function initCodeHighlight() {
-    if (!window.hljs || !hljs.highlightElement) return;
     var codes = document.querySelectorAll(".md-body pre code");
+    if (!codes.length) return;
+    var mermaidItems = [];
+    var hljsItems = [];
     for (var i = 0; i < codes.length; i++) {
       var code = codes[i];
       var pre = code.closest("pre");
       var m = (code.className || "").match(/language-([\w+-]+)/);
       var lang = m ? m[1] : "";
+      var displayLang = lang;
+      // env（.env 配置）是 ini 语法的常见别名：高亮按 ini，标签仍显示 env
+      if (lang === "env") {
+        code.className = code.className.replace(/\blanguage-env\b/, "language-ini");
+        lang = "ini";
+      }
       if (lang === "mermaid") {
-        renderMermaid(pre, code);
+        mermaidItems.push({ pre: pre, code: code });
         continue;
       }
-      try {
-        hljs.highlightElement(code);
-      } catch (e) { /* 单块失败不影响其它 */ }
-      if (lang && pre) pre.setAttribute("data-language", lang);
+      if (displayLang && pre) pre.setAttribute("data-language", displayLang);
+      hljsItems.push(code);
+    }
+    if (mermaidItems.length) {
+      loadThemeScript("mermaid/mermaid.min.js", function () {
+        for (var j = 0; j < mermaidItems.length; j++) {
+          renderMermaid(mermaidItems[j].pre, mermaidItems[j].code);
+        }
+      });
+    }
+    if (hljsItems.length) {
+      loadThemeScript("hljs/highlight.min.js", function () {
+        if (!window.hljs || !hljs.highlightElement) return;
+        for (var k = 0; k < hljsItems.length; k++) {
+          try {
+            hljs.highlightElement(hljsItems[k]);
+          } catch (e) { /* 单块失败不影响其它 */ }
+        }
+      });
     }
   }
   document.addEventListener("DOMContentLoaded", initCodeHighlight);
@@ -636,4 +688,55 @@ if (document.readyState !== "loading") {
   window.addEventListener("scroll", onViewportChange, { passive: true });
   window.addEventListener("resize", onViewportChange);
   layoutFloats(false);
+
+  /* ---------- 页面跳转顶部进度条（整页导航时立刻给出反馈） ---------- */
+  function initNavProgress() {
+    if (!document.body || document.querySelector(".nav-progress")) return;
+    var bar = document.createElement("div");
+    bar.className = "nav-progress";
+    bar.setAttribute("aria-hidden", "true");
+    document.body.appendChild(bar);
+    var timer = null;
+
+    function start() {
+      document.documentElement.classList.add("is-navigating");
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(stop, 15000);
+    }
+    function stop() {
+      if (timer) { clearTimeout(timer); timer = null; }
+      document.documentElement.classList.remove("is-navigating");
+    }
+
+    document.addEventListener("click", function (e) {
+      if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      var a = e.target && e.target.closest ? e.target.closest("a[href]") : null;
+      if (!a || !a.href) return;
+      if (a.target && a.target !== "_self") return;
+      if (a.hasAttribute("download")) return;
+      var href = a.getAttribute("href") || "";
+      if (!href || href.charAt(0) === "#") return;
+      var url;
+      try { url = new URL(a.href, location.href); } catch (err) { return; }
+      if (url.origin !== location.origin) return;
+      if (url.pathname === location.pathname && url.search === location.search && url.hash) return;
+      start();
+    });
+    document.addEventListener("submit", function (e) {
+      var form = e.target;
+      if (!form || !form.action) return;
+      try {
+        if (new URL(form.action, location.href).origin !== location.origin) return;
+      } catch (err) { return; }
+      start();
+    });
+
+    window.addEventListener("pageshow", stop);
+    window.addEventListener("pagehide", stop);
+    window.addEventListener("popstate", stop);
+  }
+  document.addEventListener("DOMContentLoaded", initNavProgress);
+  if (document.readyState !== "loading") {
+    initNavProgress();
+  }
 })();

@@ -8,7 +8,15 @@
 {% endif %}
 
 <div class="panel">
-  <section class="panel-section">
+  <nav class="api-toc analytics-toc" aria-label="站点设置目录">
+    <h3>目录</h3>
+    <ul>
+      <li><a href="#set-site">站点信息</a></li>
+      <li><a href="#set-nav">导航菜单</a></li>
+      <li><a href="#set-contact">联系方式卡片</a></li>
+    </ul>
+  </nav>
+  <section class="panel-section" id="set-site">
   <h2>站点信息</h2>
   <form method="post" action="{{ base_path }}/admin/settings/save">
     <input type="hidden" name="csrf" value="{{ csrf }}">
@@ -51,7 +59,7 @@
   </form>
 </section>
 
-  <section class="panel-section">
+  <section class="panel-section" id="set-nav">
   <h2>导航菜单</h2>
   <form method="post" action="{{ base_path }}/admin/settings/save">
     <input type="hidden" name="csrf" value="{{ csrf }}">
@@ -68,7 +76,7 @@
   </form>
 </section>
 
-  <section class="panel-section">
+  <section class="panel-section" id="set-contact">
   <h2>联系方式卡片</h2>
   <p class="muted">前台右下角悬浮联系方式卡片：社交链接 + 邮箱，可整体开关</p>
   <form method="post" action="{{ base_path }}/admin/settings/save">
