@@ -34,6 +34,7 @@ pub mod moments;
 pub mod posts;
 pub mod settings;
 pub mod stats;
+pub mod subscriptions;
 pub mod system;
 pub mod taxonomy;
 pub mod themes;
@@ -108,6 +109,16 @@ pub fn router() -> Router<AppState> {
         .route("/comments", get(comments::page))
         .route("/comments/approve", post(comments::approve))
         .route("/comments/delete", post(comments::delete))
+        .route("/subscriptions", get(subscriptions::page))
+        .route(
+            "/subscriptions/settings",
+            post(subscriptions::save_settings),
+        )
+        .route("/subscriptions/test", post(subscriptions::test_send))
+        .route(
+            "/subscriptions/{id}/delete",
+            post(subscriptions::delete_subscriber),
+        )
         .route("/tokens", get(tokens::list).post(tokens::create))
         .route("/tokens/{id}/created", get(tokens::created_page))
         .route("/tokens/{id}/revoke", post(tokens::revoke))
@@ -224,6 +235,10 @@ pub fn build_tera() -> Tera {
             "comments.html",
             include_str!("../../assets/admin_templates/comments.html"),
         ),
+        (
+            "subscriptions.html",
+            include_str!("../../assets/admin_templates/subscriptions.html"),
+        ),
     ])
     .expect("内嵌后台模板注册失败");
     tera
@@ -308,12 +323,13 @@ struct NavItem {
 /// 侧边栏各模块；active 按当前请求路径匹配。
 fn admin_nav(path: &str) -> Vec<NavItem> {
     // (url, label, group)：内容管理 / 系统
-    let items: [(&str, &str, &str); 15] = [
+    let items: [(&str, &str, &str); 16] = [
         ("/admin", "仪表盘", "dashboard"),
         ("/admin/analytics", "访问分析", "dashboard"),
         ("/admin/posts", "文章", "content"),
         ("/admin/moments", "说说", "content"),
         ("/admin/comments", "评论审核", "content"),
+        ("/admin/subscriptions", "订阅管理", "content"),
         ("/admin/attachments", "附件库", "content"),
         ("/admin/taxonomy", "分类标签", "content"),
         ("/admin/columns", "专栏管理", "content"),
@@ -844,6 +860,9 @@ mod tests {
         // 评论审核页（侧栏新入口）
         assert_eq!(nav("/admin/comments"), vec!["评论审核"]);
         assert_eq!(nav("/admin/comments/approve"), vec!["评论审核"]);
+        // 订阅管理（独立菜单）
+        assert_eq!(nav("/admin/subscriptions"), vec!["订阅管理"]);
+        assert_eq!(nav("/admin/subscriptions/settings"), vec!["订阅管理"]);
         // 根路径无菜单项
         assert_eq!(nav("/"), Vec::<&str>::new());
         assert_eq!(nav("/post/x"), Vec::<&str>::new());

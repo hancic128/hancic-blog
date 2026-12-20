@@ -7,7 +7,7 @@
 use crate::db::Db;
 use crate::error::AppError;
 use crate::models::{Category, Post, PostStatus, PostType, Tag};
-use crate::services::{posts, taxonomy};
+use crate::services::{posts, subscriptions, taxonomy};
 use crate::{AppState, session};
 use axum::Json;
 use axum::extract::{Form, OriginalUri, Path, Query, State};
@@ -465,6 +465,14 @@ pub async fn create(
     let is_published = input.status == PostStatus::Published;
     match posts::create_post(&state.db, input).await {
         Ok(p) => {
+            // 发布（草稿 → 已发布或直接发布）时异步通知邮件订阅者
+            if p.status == PostStatus::Published && p.post_type == PostType::Post {
+                subscriptions::spawn_notify_post_published(
+                    state.db.clone(),
+                    state.config.clone(),
+                    p.clone(),
+                );
+            }
             let loc = if is_published {
                 "/admin/posts".to_string()
             } else {
@@ -489,9 +497,9 @@ pub async fn update(
 ) -> Result<Response, AppError> {
     session::require_admin(&session).await?;
     session::verify_csrf(&session, form.get("csrf").map(String::as_str)).await?;
-    if posts::get_post(&state.db, id).await?.is_none() {
+    let Some(old) = posts::get_post(&state.db, id).await? else {
         return Ok(super::redirect(&state.config.base_path, "/admin/posts"));
-    }
+    };
     let input = posts::UpdatePost {
         title: optional_field(form.get("title")),
         content_md: Some(form.get("content_md").cloned().unwrap_or_default()),
@@ -531,6 +539,17 @@ pub async fn update(
     // 发布后自动返回列表；存草稿留在编辑页继续编辑
     let is_published = input.status == Some(PostStatus::Published);
     let p = posts::update_post(&state.db, id, input).await?;
+    // 草稿 → 已发布时异步通知邮件订阅者（已发布文章的再次编辑不重复通知）
+    if p.status == PostStatus::Published
+        && p.post_type == PostType::Post
+        && old.status != PostStatus::Published
+    {
+        subscriptions::spawn_notify_post_published(
+            state.db.clone(),
+            state.config.clone(),
+            p.clone(),
+        );
+    }
     let loc = if is_published {
         "/admin/posts".to_string()
     } else {

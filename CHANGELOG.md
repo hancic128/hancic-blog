@@ -6,6 +6,30 @@
 
 ### 新增
 
+- **文章订阅（RSS / Atom）**：新增全站 `/feed.xml`、`/atom.xml` 及分类 / 专栏 / 标签
+  粒度的 `/category/{slug}/feed.xml|atom.xml`、`/column/{slug}/feed.xml|atom.xml`、
+  `/tag/{slug}/feed.xml|atom.xml`（均取最近 30 篇已发布普通文章，绝对链接由
+  `SITE_URL` + `base_path` 派生，`Cache-Control: public, max-age=1800`；RSS 含
+  `content:encoded` 全文，Atom 含 `content`）；新增 `/subscribe` 订阅总览页；
+  后台「订阅管理」新增总开关（`settings.rss_enabled`，默认 1 开启，
+  `/api/settings` 可写白名单同步加入），关闭后订阅源与订阅页 404；全部主题
+  （default / economist / journal / medium / modern）在 `<head>` 输出订阅源自动发现
+  （分类 / 专栏 / 标签页额外输出该范围订阅源），页脚显示「订阅」入口。
+- **邮件订阅（阿里云 DirectMail / 腾讯云 SES）**：新增 `subscribers` /
+  `subscriber_deliveries` 表（`MIGRATION_004`）与 `services::email` /
+  `services::subscriptions`。读者在 `/subscribe` 选择范围（全部文章 / 分类 / 专栏）并
+  留下邮箱，双重确认（48 小时有效确认链接）后生效；文章发布（后台或 REST API 从草稿
+  转为已发布 / 直接发布）时异步向匹配的已确认订阅者发送通知邮件，邮件内含文章链接与
+  专属退订链接；支持去重（同一订阅者同一文章只发一次）与每日发送上限（按站点时区自然
+  日计数）并记录成功 / 失败投递。两种服务商签名均已实现：阿里云 `SingleSendMail`
+  （RPC HMAC-SHA1 表单）、腾讯云 `SendEmail`（TC3-HMAC-SHA256 JSON 请求头签名）。
+  `/subscribe` 在 RSS 或邮件订阅任一开启时可用；邮件订阅默认关闭
+  （`settings.email_sub_enabled=0`）。
+- **后台「订阅管理」独立菜单**：新增 `/admin/subscriptions`（侧栏内容管理分组）与管理
+  模块，集中维护 RSS / Atom 开关、邮件订阅开关、推送服务配置（服务商 / AccessKey /
+  发件人 / 地域 / 接口地址 / 每日上限）、测试发送、订阅者列表与删除、发送记录查看。
+  站点设置页移除原「订阅」区块；AccessKey Secret 只写不回显（留空保持原值），
+  `GET/PATCH /api/settings` 返回时脱敏为 `********`。
 - **评论总开关 + 全主题评论支持**：后台「站点设置 → 评论」新增「文章评论」开关
   （`settings.comments_enabled`，默认 0 关闭；`/api/settings` 可写白名单同步加入）。
   开启后全部主题（default / economist / journal / medium / modern）的文章详情页

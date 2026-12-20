@@ -1169,3 +1169,25 @@ html[data-mode="dark"] .md-body .hljs-bullet { color: #d2a8ff; }
 .post-comments #remark42 { min-height: 120px; }
 .column-card-comments { color: var(--muted); font-size: .8rem; white-space: nowrap; }
 @media print { .post-comments { display: none; } }
+
+/* ---------- 订阅页（/subscribe）与页脚订阅入口 ---------- */
+.footer-feed { margin: 0 0 .6rem; }
+.footer-feed a { color: var(--muted); text-decoration: none; }
+.footer-feed a:hover { color: var(--accent); }
+.subscribe-page h1 { margin-bottom: .6rem; }
+.subscribe-page h2 { margin: 1.8rem 0 .4rem; font-size: 1.05rem; }
+.subscribe-intro { color: var(--muted); }
+.subscribe-page .subscribe-list { list-style: none; margin: 0; padding: 0; }
+.subscribe-page .subscribe-list li { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: .3rem .9rem; padding: .45rem 0; border-bottom: 1px solid var(--border); }
+.subscribe-links { white-space: nowrap; color: var(--muted); font-size: .85rem; }
+.subscribe-links a { color: var(--accent); }
+
+.subscribe-notice { padding: .6rem .9rem; margin: 1rem 0; border-radius: 6px; border: 1px solid var(--border); }
+.subscribe-notice-ok { border-color: var(--accent); color: var(--accent); }
+.subscribe-notice-error { border-color: #c0392b; color: #c0392b; }
+.subscribe-form { display: flex; flex-direction: column; gap: .7rem; max-width: 28rem; margin: 1rem 0 0; }
+.subscribe-field { display: flex; flex-direction: column; gap: .3rem; font-size: .9rem; color: var(--muted); }
+.subscribe-field input, .subscribe-field select { font: inherit; padding: .5rem .6rem; border: 1px solid var(--border); border-radius: 6px; background: transparent; color: inherit; }
+.subscribe-agree { display: flex; align-items: center; gap: .45rem; font-size: .85rem; color: var(--muted); }
+.subscribe-submit { align-self: flex-start; font: inherit; padding: .5rem 1.2rem; border: 1px solid var(--accent); border-radius: 6px; background: var(--accent); color: #fff; cursor: pointer; }
+.subscribe-submit:hover { opacity: .9; }

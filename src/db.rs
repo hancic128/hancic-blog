@@ -48,6 +48,42 @@ CREATE TABLE IF NOT EXISTS trails (
 );
 "#;
 
+/// 邮件订阅表（幂等，重复执行无副作用）。
+///
+/// - `subscribers`：订阅者（双重确认，`pending` → `active`，退订置 `unsubscribed`）。
+///   `scope` 形如 `all` / `category:{slug}` / `column:{slug}`；同一邮箱 + 范围唯一。
+///   `token` 为确认令牌，`unsubscribe_token` 为退订令牌（随机 hex，均唯一）。
+/// - `subscriber_deliveries`：发文通知发送记录（sent / failed），用于后台查看与
+///   每日发送上限计数；不设外键，删除订阅者后仍保留历史记录（冗余存 `email`）。
+const MIGRATION_004: &str = r#"
+CREATE TABLE IF NOT EXISTS subscribers (
+  id                INTEGER PRIMARY KEY AUTOINCREMENT,
+  email             TEXT NOT NULL,
+  scope             TEXT NOT NULL DEFAULT 'all',
+  status            TEXT NOT NULL DEFAULT 'pending',
+  token             TEXT NOT NULL UNIQUE,
+  unsubscribe_token TEXT NOT NULL UNIQUE,
+  created_at        TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ','now')),
+  confirmed_at      TEXT,
+  unsubscribed_at   TEXT,
+  UNIQUE(email, scope)
+);
+
+CREATE TABLE IF NOT EXISTS subscriber_deliveries (
+  id            INTEGER PRIMARY KEY AUTOINCREMENT,
+  subscriber_id INTEGER NOT NULL,
+  post_id       INTEGER NOT NULL,
+  email         TEXT NOT NULL,
+  status        TEXT NOT NULL,
+  error         TEXT NOT NULL DEFAULT '',
+  created_at    TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ','now'))
+);
+
+CREATE INDEX IF NOT EXISTS idx_subscribers_scope_status ON subscribers(scope, status);
+CREATE INDEX IF NOT EXISTS idx_subscriber_deliveries_post ON subscriber_deliveries(post_id);
+CREATE INDEX IF NOT EXISTS idx_subscriber_deliveries_created ON subscriber_deliveries(created_at);
+"#;
+
 pub async fn init(data_dir: &Path) -> Result<Db, sqlx::Error> {
     std::fs::create_dir_all(data_dir).map_err(|e| sqlx::Error::Configuration(Box::new(e)))?;
     let db_path = data_dir.join("hancic.db");
@@ -63,6 +99,7 @@ pub async fn init(data_dir: &Path) -> Result<Db, sqlx::Error> {
     sqlx::raw_sql(MIGRATION_001).execute(&pool).await?;
     sqlx::raw_sql(MIGRATION_002).execute(&pool).await?;
     sqlx::raw_sql(MIGRATION_003).execute(&pool).await?;
+    sqlx::raw_sql(MIGRATION_004).execute(&pool).await?;
     ensure_post_uuid(&pool).await?;
     ensure_column_id(&pool).await?;
     ensure_column_sort(&pool).await?;
@@ -409,6 +446,18 @@ async fn seed_default_settings(pool: &Db) -> Result<(), sqlx::Error> {
         ("date_format", "datetime"),
         // 文章评论总开关（后台「站点设置」）：0 = 关闭（默认），1 = 开启
         ("comments_enabled", "0"),
+        // 订阅（RSS / Atom）总开关（后台「订阅管理」）：1 = 开启（默认），0 = 关闭
+        ("rss_enabled", "1"),
+        // 邮件订阅总开关与推送服务配置（后台「订阅管理」）
+        ("email_sub_enabled", "0"),
+        ("email_provider", "aliyun_directmail"),
+        ("email_access_key_id", ""),
+        ("email_access_key_secret", ""),
+        ("email_from", ""),
+        ("email_from_name", ""),
+        ("email_region", ""),
+        ("email_endpoint", ""),
+        ("email_daily_limit", "200"),
     ];
     for (k, v) in defaults {
         sqlx::query("INSERT OR IGNORE INTO settings(key, value) VALUES (?, ?)")

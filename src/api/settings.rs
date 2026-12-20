@@ -1,7 +1,8 @@
 //! REST API 站点设置：GET /api/settings（只读全量键值）、PATCH /api/settings（局部更新）。
 //!
-//! 设置表保存前台渲染所需的站点信息（名称/描述/Logo/导航/社交/页脚等），
-//! 无敏感凭据（登录密码在独立的 auth 表，不在此）。写接口只接受白名单键，
+//! 设置表保存前台渲染所需的站点信息（名称/描述/Logo/导航/社交/页脚等）。
+//! 登录密码在独立的 auth 表；邮件推送密钥（`email_access_key_secret`）存于设置表，
+//! 但本接口读取时脱敏（只写不回显）。写接口只接受白名单键，
 //! 复用后台设置页的校验逻辑；缺失键保持原值，避免误清空。
 
 use crate::AppState;
@@ -17,7 +18,7 @@ use std::collections::HashMap;
 use tower_sessions::Session;
 
 /// 可写的站点设置键（与后台设置页表单一致）。
-const WRITABLE_KEYS: [&str; 11] = [
+const WRITABLE_KEYS: [&str; 12] = [
     "site_name",
     "site_desc",
     "site_nav",
@@ -29,6 +30,7 @@ const WRITABLE_KEYS: [&str; 11] = [
     "contact_enabled",
     "contact_email",
     "comments_enabled",
+    "rss_enabled",
 ];
 
 /// GET /api/settings：全部站点设置（键值 Map）。
@@ -38,8 +40,18 @@ pub async fn get(
     headers: HeaderMap,
 ) -> Result<Json<Value>, AppError> {
     api::require_admin_or_token(&state, &session, &headers).await?;
-    let map = settings::all(&state.db).await?;
+    let map = redact(settings::all(&state.db).await?);
     Ok(Json(json!({ "data": map })))
+}
+
+/// 敏感字段脱敏：已设置的邮件推送密钥不外泄（空值保持空值）。
+fn redact(mut map: HashMap<String, String>) -> HashMap<String, String> {
+    if let Some(secret) = map.get_mut(crate::services::email::SECRET_KEY) {
+        if !secret.trim().is_empty() {
+            *secret = "********".to_string();
+        }
+    }
+    map
 }
 
 /// PATCH /api/settings：局部更新白名单内的键（值统一按字符串处理，缺失键不变）。
@@ -79,6 +91,6 @@ pub async fn update(
     for (key, value) in &form {
         settings::set(&state.db, key, value).await?;
     }
-    let map = settings::all(&state.db).await?;
+    let map = redact(settings::all(&state.db).await?);
     Ok(Json(json!({ "data": map })))
 }

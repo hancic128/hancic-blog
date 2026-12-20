@@ -11,14 +11,15 @@
 use crate::db::Db;
 use crate::error::{AppError, AppResult};
 use crate::models::{Moment, Post, PostStatus, PostType};
-use crate::services::{likes, moments, posts, settings, stats, taxonomy};
+use crate::services::{likes, moments, posts, settings, stats, subscriptions, taxonomy};
 use crate::{AppState, themes};
+use axum::Form;
 use axum::Router;
 use axum::body::Body;
 use axum::extract::{Path, Query, State};
 use axum::http::{HeaderMap, Request, StatusCode, Uri, header};
 use axum::response::{Html, IntoResponse, Response};
-use axum::routing::get;
+use axum::routing::{get, post};
 use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::fmt::Write as _;
@@ -55,8 +56,13 @@ pub fn routes() -> Router<AppState> {
         .route("/trails", get(trails_page))
         .route("/trails/{id}", get(trail_page))
         .route("/search", get(search_page))
+        .route("/subscribe", get(subscribe_page))
+        .route("/subscribe/email", post(subscribe_email))
+        .route("/subscribe/confirm", get(subscribe_confirm))
+        .route("/subscribe/unsubscribe", get(subscribe_unsubscribe))
         .route("/uploads/{*path}", get(serve_uploads))
         .route("/theme/{name}/static/{*path}", get(serve_theme_static))
+        .merge(super::feed::routes())
 }
 
 /// 站点信息上下文：`site` 对象含 name/desc/nav/social/active_theme/mode。
@@ -86,6 +92,8 @@ pub async fn site_context(
             "contact_email",
             "date_format",
             "comments_enabled",
+            "rss_enabled",
+            "email_sub_enabled",
         ],
     )
     .await?;
@@ -208,6 +216,10 @@ pub async fn site_context(
     let comments_enabled = s.get("comments_enabled").map(String::as_str) == Some("1")
         && !comments_host.is_empty()
         && !comments_site_id.is_empty();
+    // 订阅（RSS / Atom）：后台「订阅管理」总开关，默认开启。
+    let feed_enabled = s.get("rss_enabled").map(String::as_str) == Some("1");
+    // 邮件订阅：后台「订阅管理」总开关，默认关闭。
+    let email_sub_enabled = s.get("email_sub_enabled").map(String::as_str) == Some("1");
 
     ctx.insert(
         "site",
@@ -234,6 +246,12 @@ pub async fn site_context(
                 "enabled": comments_enabled,
                 "host": comments_host,
                 "site_id": comments_site_id,
+            }),
+            "feed": json!({
+                "enabled": feed_enabled,
+            }),
+            "email_sub": json!({
+                "enabled": email_sub_enabled,
             }),
             "categories": categories.iter().map(|c| json!({ "slug": c.slug, "name": c.name })).collect::<Vec<_>>(),
             "columns": columns.iter().map(|c| json!({ "slug": c.slug, "name": c.name })).collect::<Vec<_>>(),
@@ -298,6 +316,24 @@ fn resolve_preview(state: &AppState, query: &HashMap<String, String>) -> Option<
 }
 
 // ---------- 页面 handler ----------
+
+/// 分类 / 专栏 / 标签页的订阅源自发现信息（主题 `<head>` 输出 alternate 链接）。
+/// 订阅总开关关闭时返回 None（不注入，模板不渲染）。
+async fn feed_scope_value(
+    db: &Db,
+    kind: &str,
+    slug: &str,
+    title: &str,
+) -> AppResult<Option<Value>> {
+    if !super::feed::feed_enabled(db).await? {
+        return Ok(None);
+    }
+    Ok(Some(json!({
+        "title": title,
+        "rss": format!("/{kind}/{slug}/feed.xml"),
+        "atom": format!("/{kind}/{slug}/atom.xml"),
+    })))
+}
 
 async fn index(
     State(state): State<AppState>,
@@ -770,6 +806,11 @@ async fn category_page(
             "category",
             &json!({ "slug": category.slug, "name": category.name }),
         );
+        if let Some(scope) =
+            feed_scope_value(&state.db, "category", &category.slug, &category.name).await?
+        {
+            ctx.insert("feed_scope", &scope);
+        }
         // 该分类下已发布文章使用的标签（去重），供"分类：XX 下方标签云"
         let category_tags = taxonomy::tags_of_category(&state.db, category.id).await?;
         ctx.insert(
@@ -827,6 +868,11 @@ async fn column_page(
             "column",
             &json!({ "slug": column.slug, "name": column.name }),
         );
+        if let Some(scope) =
+            feed_scope_value(&state.db, "column", &column.slug, &column.name).await?
+        {
+            ctx.insert("feed_scope", &scope);
+        }
         let sort_base = format!("{}/column/{}", state.config.base_path, column.slug);
         ctx.insert("sort_base", &sort_base);
         Ok::<_, AppError>(ctx)
@@ -922,6 +968,9 @@ async fn tag_page(
         )
         .await?;
         ctx.insert("tag", &json!({ "slug": tag.slug, "name": tag.name }));
+        if let Some(scope) = feed_scope_value(&state.db, "tag", &tag.slug, &tag.name).await? {
+            ctx.insert("feed_scope", &scope);
+        }
         // 该标签下文章的月份，供右侧栏按月份筛选
         let months = posts::month_list_filtered(&state.db, None, Some(&slug)).await?;
         ctx.insert(
@@ -944,6 +993,152 @@ async fn tag_page(
         Ok(ctx) => render(&state, "tag.html", &ctx, preview.as_deref()).await,
         Err(e) => render_error(&state, e).await,
     }
+}
+
+/// 订阅页：列出全站 / 分类 / 专栏 / 标签的 RSS 与 Atom 订阅源（RSS 开启时），
+/// 并提供邮件订阅表单（邮件订阅开启时）。两个开关都关闭时 404。
+async fn subscribe_page(
+    State(state): State<AppState>,
+    Query(query): Query<HashMap<String, String>>,
+) -> Response {
+    let preview = resolve_preview(&state, &query);
+    let out = async {
+        let rss_on = super::feed::feed_enabled(&state.db).await?;
+        let email_on = subscriptions::email_sub_enabled(&state.db).await;
+        if !rss_on && !email_on {
+            return Err(AppError::NotFound("订阅未开启".into()));
+        }
+        let mut ctx = site_context(
+            &state.db,
+            &state.config,
+            &state.config.base_path,
+            preview.clone(),
+        )
+        .await?;
+        let feeds = super::feed::subscribe_feeds_context(
+            &state.db,
+            &state.config.base_path,
+            &state.config.site_url,
+        )
+        .await?;
+        ctx.insert("feeds", &feeds);
+        let scopes = subscriptions::scope_options(&state.db).await?;
+        ctx.insert("sub_scopes", &scopes);
+        let notice_key = query.get("notice").map(String::as_str).unwrap_or("");
+        let notice = match notice_key {
+            "check_email" => "确认邮件已发送，请查收并点击邮件中的链接完成订阅。",
+            "already" => "该邮箱已订阅此内容，无需重复订阅。",
+            "confirmed" => "订阅成功！之后有新文章发布时你会收到邮件通知。",
+            "unsubscribed" => "已退订，不会再收到邮件通知。",
+            "expired" => "确认链接已过期，请重新提交订阅。",
+            "invalid" => "链接无效或已失效。",
+            _ => "",
+        };
+        ctx.insert("notice", notice);
+        ctx.insert(
+            "error",
+            query.get("error").map(String::as_str).unwrap_or(""),
+        );
+        ctx.insert(
+            "sub_email",
+            query.get("email").map(String::as_str).unwrap_or(""),
+        );
+        let selected_scope = query
+            .get("scope")
+            .map(String::as_str)
+            .filter(|s| !s.is_empty())
+            .unwrap_or(subscriptions::SCOPE_ALL);
+        ctx.insert("sub_scope", selected_scope);
+        Ok::<_, AppError>(ctx)
+    }
+    .await;
+    match out {
+        Ok(ctx) => render(&state, "subscribe.html", &ctx, preview.as_deref()).await,
+        Err(e) => render_error(&state, e).await,
+    }
+}
+
+/// 302 重定向（与后台 redirect 同约定：测试与浏览器都按 FOUND 处理）。
+fn redirect_found(loc: String) -> Response {
+    (StatusCode::FOUND, [(header::LOCATION, loc)]).into_response()
+}
+
+/// 订阅页跳转（保留 base_path）。
+fn subscribe_redirect(base: &str, query: &str) -> Response {
+    redirect_found(format!("{base}/subscribe?{query}"))
+}
+
+/// 提交邮件订阅：校验 → 写入 pending 并发送确认邮件 → 重定向回订阅页提示。
+async fn subscribe_email(
+    State(state): State<AppState>,
+    Form(form): Form<HashMap<String, String>>,
+) -> Response {
+    let base = &state.config.base_path;
+    let email = form.get("email").cloned().unwrap_or_default();
+    let scope = form
+        .get("scope")
+        .cloned()
+        .filter(|s| !s.trim().is_empty())
+        .unwrap_or_else(|| subscriptions::SCOPE_ALL.to_string());
+    let agree = form
+        .get("agree")
+        .map(|v| matches!(v.as_str(), "1" | "on" | "true" | "yes"))
+        .unwrap_or(false);
+    match subscriptions::public_subscribe(&state.db, &state.config, &email, &scope, agree).await {
+        Ok(subscriptions::SubscribeOutcome::ConfirmationSent) => {
+            subscribe_redirect(base, "notice=check_email")
+        }
+        Ok(subscriptions::SubscribeOutcome::AlreadySubscribed) => {
+            subscribe_redirect(base, "notice=already")
+        }
+        Err(err) => {
+            tracing::debug!("邮件订阅提交失败: {err}");
+            let loc = format!(
+                "{base}/subscribe?error={}&email={}&scope={}",
+                urlencode_q(&err),
+                urlencode_q(email.trim()),
+                urlencode_q(&scope)
+            );
+            redirect_found(loc)
+        }
+    }
+}
+
+/// 点击确认邮件中的链接。
+async fn subscribe_confirm(
+    State(state): State<AppState>,
+    Query(query): Query<HashMap<String, String>>,
+) -> Response {
+    let token = query.get("token").map(String::as_str).unwrap_or("");
+    let notice = match subscriptions::confirm_subscription(&state.db, token).await {
+        Ok(subscriptions::ConfirmOutcome::Confirmed)
+        | Ok(subscriptions::ConfirmOutcome::AlreadyConfirmed) => "confirmed",
+        Ok(subscriptions::ConfirmOutcome::Expired) => "expired",
+        Ok(subscriptions::ConfirmOutcome::Invalid) => "invalid",
+        Err(e) => {
+            tracing::error!("确认邮件订阅失败: {e:?}");
+            "invalid"
+        }
+    };
+    subscribe_redirect(&state.config.base_path, &format!("notice={notice}"))
+}
+
+/// 点击邮件页脚的退订链接。
+async fn subscribe_unsubscribe(
+    State(state): State<AppState>,
+    Query(query): Query<HashMap<String, String>>,
+) -> Response {
+    let token = query.get("token").map(String::as_str).unwrap_or("");
+    let notice = match subscriptions::unsubscribe(&state.db, token).await {
+        Ok(subscriptions::UnsubscribeOutcome::Unsubscribed)
+        | Ok(subscriptions::UnsubscribeOutcome::AlreadyUnsubscribed) => "unsubscribed",
+        Ok(subscriptions::UnsubscribeOutcome::Invalid) => "invalid",
+        Err(e) => {
+            tracing::error!("退订失败: {e:?}");
+            "invalid"
+        }
+    };
+    subscribe_redirect(&state.config.base_path, &format!("notice={notice}"))
 }
 
 /// 搜索页：FTS5 全文检索，支持分页（分页链接保留 q）。
