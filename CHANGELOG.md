@@ -2,6 +2,17 @@
 
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 与 [Semantic Versioning](https://semver.org/lang/zh-CN/)。
 
+## [1.3.0] - 2026-12-20
+
+### 变化
+
+- **评论开关并入「评论」页**：站点设置里的文章评论开关移到后台评论页（`/admin/comments`），
+  侧栏「评论审核」改名「评论」；评论页顶部提供「文章评论」开关（开关样式，保存后 302 回本页），
+  新增 `POST /admin/comments/toggle`（会话 + CSRF）。站点设置表单与校验不再包含 `comments_enabled`
+  （`/api/settings` 写白名单保留兼容）。
+- **侧栏内容分组菜单统一短标签**：评论、订阅、附件、分类、专栏、轨迹（2 字，去掉「管理 / 库 / 标签」）。
+  订阅页页面标题仍为「订阅管理」，仅侧栏标签变短。
+
 ## [1.2.9] - 2026-12-20
 
 ### 变更
