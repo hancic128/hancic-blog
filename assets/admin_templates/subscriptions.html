@@ -11,7 +11,17 @@
 {% endif %}
 
 <div class="panel">
-  <section class="panel-section">
+  <nav class="api-toc analytics-toc" aria-label="订阅管理目录">
+    <h3>目录</h3>
+    <ul>
+      <li><a href="#sub-switches">订阅开关</a></li>
+      <li><a href="#sub-email">邮件推送服务</a></li>
+      <li><a href="#sub-test">发送测试邮件</a></li>
+      <li><a href="#sub-subscribers">订阅者</a></li>
+      <li><a href="#sub-deliveries">发送记录</a></li>
+    </ul>
+  </nav>
+  <section class="panel-section" id="sub-switches">
     <h2>订阅开关</h2>
     <p class="muted">文章订阅（RSS / Atom）：开启后所有主题提供订阅入口与订阅源（/feed.xml、/atom.xml），并支持全站 / 分类 / 专栏 / 标签订阅与订阅总览页（/subscribe）。邮件订阅：读者留邮箱、双重确认后，文章发布时自动发送通知邮件；需先配置下方推送服务。</p>
     <form method="post" action="{{ base_path }}/admin/subscriptions/settings">
@@ -44,7 +54,7 @@
     </form>
   </section>
 
-  <section class="panel-section">
+  <section class="panel-section" id="sub-email">
     <h2>邮件推送服务</h2>
     <p class="muted">支持阿里云邮件推送（DirectMail）与腾讯云邮件推送（SES）。发件人地址需在对应服务商完成域名 / 地址验证；密钥仅保存在服务端，不会回显。</p>
     <form method="post" action="{{ base_path }}/admin/subscriptions/settings">
@@ -115,7 +125,7 @@
     </form>
   </section>
 
-  <section class="panel-section">
+  <section class="panel-section" id="sub-test">
     <h2>发送测试邮件</h2>
     <p class="muted">使用已保存的推送配置发送一封测试邮件，验证服务配置是否可用。</p>
     <form method="post" action="{{ base_path }}/admin/subscriptions/test">
@@ -134,7 +144,7 @@
 </div>
 
 <div class="panel">
-  <section class="panel-section">
+  <section class="panel-section" id="sub-subscribers">
     <h2>订阅者</h2>
     <p class="muted">已确认 {{ stats.active }} · 待确认 {{ stats.pending }} · 已退订 {{ stats.unsubscribed }} · 今日已发送 {{ stats.sent_today }}</p>
     {% if subscribers %}
@@ -172,7 +182,7 @@
 </div>
 
 <div class="panel">
-  <section class="panel-section">
+  <section class="panel-section" id="sub-deliveries">
     <h2>发送记录</h2>
     {% if deliveries %}
     <table class="data-table data-sortable">

@@ -1313,3 +1313,32 @@ html[data-mode="dark"] .md-body .hljs-bullet { color: #d2a8ff; }
 .side-subscribe { display: flex; align-items: center; justify-content: center; gap: .45rem; padding: .7rem 1rem; border-radius: var(--radius); background: var(--accent); color: #fff; font-size: .9rem; font-weight: 600; text-decoration: none; transition: opacity .2s ease; }
 .side-subscribe:hover { color: #fff; opacity: .9; }
 .side-subscribe svg { flex: none; }
+
+/* 导航进度条：整页跳转期间的顶部 2px 进度提示 */
+.nav-progress {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 2px;
+  z-index: 9999;
+  pointer-events: none;
+  background: transparent;
+  transform: scaleX(0);
+  transform-origin: left center;
+  opacity: 0;
+  transition: opacity .15s ease;
+}
+html.is-navigating .nav-progress {
+  opacity: 1;
+  background: linear-gradient(90deg, var(--accent), var(--accent-2, var(--accent)));
+  animation: nav-progress-grow 8s cubic-bezier(.08, .62, .26, 1) forwards;
+}
+html.is-navigating {
+  cursor: progress;
+}
+@keyframes nav-progress-grow {
+  0% { transform: scaleX(0); }
+  40% { transform: scaleX(.6); }
+  100% { transform: scaleX(.92); }
+}

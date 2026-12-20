@@ -958,3 +958,44 @@ async fn post_comments_follow_admin_toggle() {
     assert_eq!(status, StatusCode::OK);
     assert!(html.contains(" 评论"), "开启后列表页应显示评论数");
 }
+
+#[tokio::test]
+async fn theme_assets_lazy_load_code_libs_and_serve_compressed() {
+    let (app, _pool) = test_app("front-assets").await;
+    let (status, html) = get_html(&app, "/").await;
+    assert_eq!(status, StatusCode::OK);
+    // 主题页脚不再同步引入大体积的 hljs / mermaid（改由 main.js 按需加载）
+    assert!(html.contains("/theme/"));
+    assert!(html.contains("/static/main.js"));
+    assert!(!html.contains("highlight.min.js"));
+    assert!(!html.contains("mermaid.min.js"));
+
+    // main.js 含按需加载与导航进度条逻辑
+    let (status, js) = get_html(&app, "/theme/default/static/main.js").await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(js.contains("loadThemeScript"));
+    assert!(js.contains("nav-progress"));
+
+    // Accept-Encoding 带 gzip 时文本响应应被压缩
+    let res = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri("/")
+                .header("accept-encoding", "gzip")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(res.status(), StatusCode::OK);
+    let enc = res
+        .headers()
+        .get("content-encoding")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("");
+    assert!(
+        enc.contains("gzip"),
+        "应返回 gzip 压缩内容，实际 content-encoding={enc:?}"
+    );
+}

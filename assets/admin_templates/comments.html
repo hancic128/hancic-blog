@@ -9,7 +9,15 @@
 </div>
 
 <div class="panel">
-  <section class="panel-section">
+  <nav class="api-toc analytics-toc" aria-label="评论目录">
+    <h3>目录</h3>
+    <ul>
+      <li><a href="#comments-toggle">文章评论</a></li>
+      <li><a href="#comments-pending">待审评论</a></li>
+      <li><a href="#comments-published">已发布评论</a></li>
+    </ul>
+  </nav>
+  <section class="panel-section" id="comments-toggle">
     <h2>文章评论</h2>
     <p class="muted">开启后所有主题的文章详情页显示评论区，文章列表 / 详情显示评论数。评论系统（remark42）需先在部署环境配置 COMMENTS_* 环境变量。</p>
     <form method="post" action="{{ base_path }}/admin/comments/toggle">
@@ -50,7 +58,7 @@
 {% endif %}
 
 <div class="panel">
-  <section class="panel-section">
+  <section class="panel-section" id="comments-pending">
     <h2>待审评论 <span class="badge-current">{{ pending | length }}</span></h2>
     {% if pending %}
       {% for c in pending %}
@@ -84,7 +92,7 @@
 </div>
 
 <div class="panel">
-  <section class="panel-section">
+  <section class="panel-section" id="comments-published">
     <h2>已发布评论 <span class="badge-current">{{ published | length }}</span></h2>
     {% if published %}
       {% for c in published %}

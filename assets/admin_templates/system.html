@@ -4,7 +4,14 @@
 <h1>系统设置</h1>
 
 <div class="panel">
-  <section class="panel-section">
+  <nav class="api-toc analytics-toc" aria-label="系统设置目录">
+    <h3>目录</h3>
+    <ul>
+      <li><a href="#sys-display">显示与时区</a></li>
+      <li><a href="#sys-password">修改密码</a></li>
+    </ul>
+  </nav>
+  <section class="panel-section" id="sys-display">
   <h2>显示与时区</h2>
   {% if settings_error %}
   <p class="error">{{ settings_error }}</p>
@@ -54,7 +61,7 @@
   </form>
 </section>
 
-  <section class="panel-section">
+  <section class="panel-section" id="sys-password">
   <h2>修改密码</h2>
   {% if password_error %}
   <p class="error">{{ password_error }}</p>

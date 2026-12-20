@@ -2355,7 +2355,7 @@
     var scroller = document.querySelector('.admin-main') || document.scrollingElement || document.documentElement;
     function update() {
       var top = scroller === document.documentElement ? (window.scrollY || 0) : scroller.scrollTop;
-      toc.classList.toggle('is-visible', top > 240);
+      toc.classList.toggle('is-visible', top > 80);
     }
     scroller.addEventListener('scroll', update, { passive: true });
     window.addEventListener('resize', update);

@@ -720,8 +720,9 @@ h2 { font-size: var(--text-base); margin: 0 0 14px; font-weight: 600; }
 .auth-box .auth-sub { color: var(--muted); font-size: var(--text-sm); margin: 0 0 20px; }
 
 /* ---- 仪表盘 ---- */
-/* 顶部大字卡片两行自适应：6 轨网格，第一行 3 张（内容量，各占 2 轨），
-   第二行 2 张（区间阅读/点赞等流量卡，各占 3 轨更宽）；每列 1fr 随容器伸缩 */
+/* 顶部大字卡片两行：6 轨网格，每行 3 张（各占 2 轨）——
+   第一行内容量（文章/说说/附件），第二行流量（总阅读/总点赞/总评论）同一行；
+   每列 1fr 随容器伸缩 */
 .stat-grid {
   display: grid;
   grid-template-columns: repeat(6, minmax(0, 1fr));
@@ -729,7 +730,7 @@ h2 { font-size: var(--text-base); margin: 0 0 14px; font-weight: 600; }
   margin-bottom: 20px;
 }
 .stat-grid .stat-card:nth-child(-n+3) { grid-column: span 2; }
-.stat-grid .stat-card:nth-child(n+4) { grid-column: span 3; }
+.stat-grid .stat-card:nth-child(n+4) { grid-column: span 2; }
 @media (max-width: 980px) {
   .stat-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .stat-grid .stat-card:nth-child(n+4) { grid-column: span 1; }
@@ -2267,7 +2268,7 @@ html[data-mode="dark"] .date-field input[type="date"] { color-scheme: dark; }
   position: fixed;
   top: 26px;
   right: 24px;
-  z-index: 5;
+  z-index: 30;
   width: 224px;
   /* 底部留 94px：不压到右下角悬浮按钮组（24px 边距 + 48px 主钮 + 余量）；
      顶部 26px，故上限 = 100vh - 120px */
@@ -2278,18 +2279,12 @@ html[data-mode="dark"] .date-field input[type="date"] { color-scheme: dark; }
   border-radius: 12px;
   background: var(--panel-2);
   border: 1px solid var(--border);
-  box-shadow: var(--shadow-sm);
+  box-shadow: var(--shadow-hover);
 }
-/* 帮助页容器整体水平居中；≥1101px 用 padding-right 给右侧悬浮目录让位 */
+/* 带悬浮目录的页面容器整体水平居中；目录直接浮在内容之上（不预留右侧宽度） */
 .admin-content:has(.panel > .api-toc) {
-  max-width: clamp(960px, 80vw, 1320px);
+  max-width: clamp(880px, 78vw, 1180px);
   margin: 0 auto;
-}
-@media (min-width: 1101px) {
-  .admin-content:has(.panel > .api-toc) {
-    max-width: clamp(880px, 78vw, 1180px);
-    padding-right: 284px;
-  }
 }
 @media (max-width: 1100px) {
   .admin-content:has(.panel > .api-toc) {
