@@ -385,7 +385,7 @@ async fn analytics_detects_internal_links_despite_direct_traffic() {
     );
     let public_post = posts::get_post(&pool, post).await.unwrap().unwrap();
     assert!(
-        html.contains(&format!("/post/{}", public_post.uuid)),
+        html.contains(&format!("/post/{}", public_post.slug)),
         "互链目标应跳转博客阅读页: {html}"
     );
     assert!(

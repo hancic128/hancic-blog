@@ -5,18 +5,20 @@
 //!   POST {api}/api/v1/counts?site=...   body: ["https://...", ...]
 //! 只用 `comments_api_url` + `comments_site_id`，不需要管理员口令。
 //!
-//! 线程 URL 必须与 remark42 存储的一致：博客评论组件使用 remark42 的默认 URL
-//! （`window.location.origin + pathname`），即 `site_url + /post/{uuid}`。
-//! 因此生产必须让 `site_url` 是真实站点地址（`SITE_URL` 环境变量覆盖），否则
-//! 这里会查到 0（站点 URL 仍是占位符时）——这也是 canonical 长期指错的原因。
+//! 线程 URL 必须与 remark42 存储的一致：博客评论线程自上线起固定为
+//! `site_url + /post/{uuid}`（早期评论组件用 `window.location.origin + pathname`，
+//! 当时 canonical 是 UUID 地址）。**canonical 改成 slug 后线程 URL 不跟着改**，
+//! 否则已有评论会全部「失踪」——评论组件在 slug 页面通过 `remark_config.url`
+//! 显式指定这里的 uuid 线程地址。因此生产必须让 `site_url` 是真实站点地址
+//! （`SITE_URL` 环境变量覆盖），否则这里会查到 0。
 //!
 //! 失败策略：任何网络/解析错误只记 warn 并回落为 0，不能因为评论系统故障拖垮
 //! 博客页面。超时 2 秒，避免 remark42 不可达时拖慢页面。
 
 use crate::config::Config;
 use crate::db::Db;
-use crate::models::Post;
-use crate::services::{posts, settings};
+use crate::models::{Post, PostType};
+use crate::services::settings;
 use serde::Deserialize;
 use std::collections::HashMap;
 use std::time::Duration;
@@ -71,14 +73,19 @@ fn client() -> Option<reqwest::Client> {
     }
 }
 
-/// 文章在 remark42 里的线程 URL。与评论组件默认 `origin + pathname` 对齐。
+/// 文章在 remark42 里的线程 URL：固定为历史 UUID 地址（`/post/{uuid}`），
+/// 与已存评论的 locator 一致，**不随 canonical（slug）变化**。
 /// 只看 `site_url`（部署子路径时应已含子路径）→ 不额外拼 `base_path`。
 pub fn thread_url(config: &Config, post: &Post) -> Option<String> {
     let site = config.site_url.trim().trim_end_matches('/');
     if site.is_empty() || !(site.starts_with("http://") || site.starts_with("https://")) {
         return None;
     }
-    Some(format!("{site}{}", posts::public_post_path(post)))
+    let path = match post.post_type {
+        PostType::Post => format!("/post/{}", post.uuid),
+        PostType::Page => format!("/page/{}", post.slug),
+    };
+    Some(format!("{site}{path}"))
 }
 
 /// 批量取评论数，返回 `post.id -> count`（未取到的按 0）。页面渲染永不因它失败。

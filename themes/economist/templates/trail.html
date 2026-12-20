@@ -1,5 +1,4 @@
 {# 徒步轨迹详情：完整轨迹地图 + 数据卡片 + 描述 #}
-{% set_global page_title = trail.name %}
 {% include "partials/header.html" %}
 <h1 class="archive-title">{{ trail.name }}</h1>
 {% if trail.started_at %}<p class="trail-date">{{ trail.started_at | date(fmt=site.date_format) }}</p>{% endif %}

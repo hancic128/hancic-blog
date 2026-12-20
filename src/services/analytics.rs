@@ -753,6 +753,65 @@ fn humanize_ago(delta: chrono::Duration) -> String {
     }
 }
 
+/// AI 相关统计：AI 助手引荐访问 + AI 爬虫抓取次数。
+#[derive(Debug, Clone, Serialize)]
+pub struct AiStats {
+    /// AI 助手（ChatGPT / Perplexity / Claude 等）引荐过来的真实访问（PV）。
+    pub referral_views: i64,
+    /// AI 爬虫 / AI 抓取器的访问次数（AI 搜索与模型来抓内容，是被引用的前置信号）。
+    pub crawler_views: i64,
+}
+
+/// AI 统计：`source` 以 `ai_` 开头的引荐访问 + UA 命中 AI 爬虫特征的抓取访问。
+/// 引荐访问沿用「真实阅读」口径（剔除爬虫）；抓取访问只统计 `device = 'bot'`。
+pub async fn ai_stats(
+    db: &Db,
+    from: Option<&str>,
+    to: Option<&str>,
+    tz: &Tz,
+) -> AppResult<AiStats> {
+    // AI 助手引荐：`source` 形如 `ai_chatgpt`（见 services::stats::classify_referer）
+    let mut referral_filter = Filter::new(from, to, tz, false);
+    referral_filter
+        .conds
+        .push("source LIKE 'ai\\_%' ESCAPE '\\'".to_string());
+    let referral_views: i64 = bind_filter(
+        sqlx::query_as::<_, (i64,)>(&format!(
+            "SELECT COUNT(*) FROM page_views {}",
+            referral_filter.where_sql()
+        )),
+        &referral_filter,
+    )
+    .fetch_one(db)
+    .await?
+    .0;
+
+    // AI 爬虫抓取：device = 'bot' 且 UA 命中 AI 爬虫特征串（特征串是常量，无注入风险）
+    let mut bot_filter = Filter::new(from, to, tz, true);
+    bot_filter.conds.push("device = 'bot'".to_string());
+    let like_clause = crate::services::ua::AI_BOT_SIGNATURES
+        .iter()
+        .map(|sig| format!("lower(ua) LIKE '%{sig}%'"))
+        .collect::<Vec<_>>()
+        .join(" OR ");
+    bot_filter.conds.push(format!("({like_clause})"));
+    let crawler_views: i64 = bind_filter(
+        sqlx::query_as::<_, (i64,)>(&format!(
+            "SELECT COUNT(*) FROM page_views {}",
+            bot_filter.where_sql()
+        )),
+        &bot_filter,
+    )
+    .fetch_one(db)
+    .await?
+    .0;
+
+    Ok(AiStats {
+        referral_views,
+        crawler_views,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

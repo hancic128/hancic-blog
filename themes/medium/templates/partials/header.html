@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="icon" type="image/x-icon" href="{{ base_path }}/theme/{{ site.active_theme }}/static/favicon.ico">
-<title>{% block title %}{{ site.name }}{% endblock title %}</title>
-<meta name="description" content="{{ site.desc }}">
+<title>{% block title %}{{ page_title | default(value=site.name) }}{% endblock title %}</title>
+<meta name="description" content="{{ page_description | default(value=site.desc) }}">
 {% if site.feed.enabled %}
 <link rel="alternate" type="application/rss+xml" title="{{ site.name }} · RSS" href="{{ base_path }}/feed.xml">
 <link rel="alternate" type="application/atom+xml" title="{{ site.name }} · Atom" href="{{ base_path }}/atom.xml">
@@ -30,6 +30,8 @@
 <meta name="twitter:description" content="{{ share.description }}">
 {% if share.og_image %}<meta name="twitter:image" content="{{ share.og_image }}">{% endif %}
 {% endif %}
+{% if page_robots %}<meta name="robots" content="{{ page_robots }}">{% endif %}
+{% if json_ld %}<script type="application/ld+json">{{ json_ld | safe }}</script>{% endif %}
 </head>
 <body>
 <div class="page-loading" aria-hidden="true"></div>

@@ -93,9 +93,48 @@ const BOT_SIGNATURES: &[&str] = &[
     "chatgpt",
     "gptbot",
     "claudebot",
+    "claude-user",
     "perplexitybot",
+    "perplexity-user",
+    "meta-externalagent",
+    "cohere-ai",
+    "mistralai-user",
     "ccbot",
 ];
+
+/// AI 爬虫 / AI 抓取器的 UA 特征串（小写匹配）。
+///
+/// 这些 UA 同样命中 [`BOT_SIGNATURES`]（算爬虫、不计入真实阅读），单独列一份
+/// 是为了后台能拆出「AI 爬虫抓取」——AI 搜索来抓内容是被 AI 引用的前置信号。
+/// `services::analytics::ai_stats` 的 SQL 也按这份列表做 LIKE，改这里时两边自动一致。
+pub(crate) const AI_BOT_SIGNATURES: &[&str] = &[
+    "gptbot",
+    "oai-searchbot",
+    "chatgpt-user",
+    "chatgpt",
+    "claudebot",
+    "claude-user",
+    "claude-searchbot",
+    "anthropic-ai",
+    "perplexitybot",
+    "perplexity-user",
+    "ccbot",
+    "bytespider",
+    "meta-externalagent",
+    "amazonbot",
+    "cohere-ai",
+    "mistralai-user",
+    "youbot",
+    "duckassistbot",
+    "diffbot",
+    "ai2bot",
+];
+
+/// 是否 AI 爬虫 / AI 抓取器（只对已判定为爬虫的 UA 有意义）。
+pub fn is_ai_bot(ua: &str) -> bool {
+    let lower = ua.to_ascii_lowercase();
+    !lower.is_empty() && AI_BOT_SIGNATURES.iter().any(|sig| lower.contains(sig))
+}
 
 /// 判定是否爬虫。命中任一特征串即认定。
 pub fn is_bot(ua: &str) -> bool {
@@ -332,6 +371,26 @@ mod tests {
         assert!(!is_bot(WINDOWS_CHROME));
         assert!(!is_bot(IPHONE_SAFARI));
         assert!(!is_bot(""));
+    }
+
+    #[test]
+    fn ai_crawlers_detected_as_bot_and_ai_bot() {
+        for ua in [
+            "Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko); compatible; GPTBot/1.2; +https://openai.com/gptbot",
+            "Mozilla/5.0 (compatible; OAI-SearchBot/1.0; +https://openai.com/searchbot)",
+            "Mozilla/5.0 (compatible; ClaudeBot/1.0; +claudebot@anthropic.com)",
+            "Mozilla/5.0 (compatible; Claude-User/1.0; +Claude-User@anthropic.com)",
+            "Mozilla/5.0 (compatible; PerplexityBot/1.0; +https://perplexity.ai/perplexitybot)",
+            "Mozilla/5.0 (compatible; Perplexity-User/1.0; +https://perplexity.ai/perplexity-user)",
+            "Mozilla/5.0 (compatible; Bytespider; spider-feedback@bytedance.com)",
+            "Mozilla/5.0 (compatible; meta-externalagent/1.1 (+https://developers.facebook.com/docs/sharing/webmasters/crawler))",
+        ] {
+            assert!(is_bot(ua), "AI 爬虫应算爬虫: {ua}");
+            assert!(is_ai_bot(ua), "应识别为 AI 爬虫: {ua}");
+        }
+        assert!(!is_ai_bot(GOOGLEBOT));
+        assert!(!is_ai_bot(WINDOWS_CHROME));
+        assert!(!is_ai_bot(""));
     }
 
     #[test]

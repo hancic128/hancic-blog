@@ -122,7 +122,7 @@ async fn dashboard_comment_stats_and_ranking() {
     let pos_b = html.find("仪表盘评论文章乙").expect("排行应含乙");
     assert!(pos_a < pos_b, "评论量排行应按评论数降序: {html}");
     assert!(
-        html.contains(&format!(r#"href="/post/{}""#, post_a.uuid)),
+        html.contains(&format!(r#"href="/post/{}""#, post_a.slug)),
         "甲的链接应指向阅读页: {html}"
     );
     assert!(

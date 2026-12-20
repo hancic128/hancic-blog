@@ -142,7 +142,7 @@ async fn post_page_http_records_view() {
     .unwrap();
 
     let res = client
-        .get(format!("http://{addr}/post/{}", p.uuid))
+        .get(format!("http://{addr}/post/{}", p.slug))
         .header("x-real-ip", "114.114.114.114")
         .header("user-agent", "test-http-ua")
         .header("referer", "https://example.com/ref")
