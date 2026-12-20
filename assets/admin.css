@@ -3036,19 +3036,16 @@ html[data-mode="dark"] .date-field input[type="date"] { color-scheme: dark; }
 
 /* ---- 访问分析页（/admin/analytics） ---- */
 
-/* 统计卡：6 张卡铺满两行（每行 3 张，比仪表盘的 6 轨布局更紧凑）。
+/* 统计卡：8 张卡铺满两行（每行 4 张，比仪表盘的 6 轨布局更紧凑）。
    选择器需与基础 `.stat-grid .stat-card:nth-child(-n+3)` / `:nth-child(n+4)`
-   同级（类 + 伪类 = 0,3,0），否则基础规则的 `span 3` 会胜出、卡片排成 3+2+1。 */
+   同级（类 + 伪类 = 0,3,0），否则基础规则的 `span 2` 会胜出。 */
+.analytics-stat-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .analytics-stat-grid .stat-card:nth-child(-n+3),
 .analytics-stat-grid .stat-card:nth-child(n+4) {
-  grid-column: span 2;
+  grid-column: span 1;
 }
 @media (max-width: 980px) {
-  .analytics-stat-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .analytics-stat-grid .stat-card:nth-child(-n+3),
-  .analytics-stat-grid .stat-card:nth-child(n+4) {
-    grid-column: span 1;
-  }
+  .analytics-stat-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 620px) {
   .analytics-stat-grid { display: flex; flex-direction: column; }
