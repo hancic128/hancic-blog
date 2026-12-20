@@ -2,6 +2,14 @@
 
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 与 [Semantic Versioning](https://semver.org/lang/zh-CN/)。
 
+## [Unreleased]
+
+### 变更
+
+- **后台悬浮目录滚动时淡入、停止滚动后自动淡出**：仪表盘 / 访问分析 / 评论 / 订阅管理 /
+  站点设置 / 系统设置 / 备份与恢复 页的悬浮目录在滚动停止约 1.4 秒后自动淡出，再次滚动
+  重新淡入；鼠标悬停或键盘聚焦时保持显示。
+
 ## [1.3.3] - 2026-12-20
 
 ### 变更

@@ -2347,18 +2347,56 @@
     markActive();
   })();
 
-  // ---- 访问分析页悬浮目录：滚动后才显示（沿用 .api-toc 的固定样式与高亮） ----
+  // ---- 悬浮目录（.analytics-toc）：滚动时淡入，停止滚动后自动淡出（悬停 / 聚焦时保持） ----
   (function () {
     'use strict';
     var toc = document.querySelector('.analytics-toc');
     if (!toc) return;
     var scroller = document.querySelector('.admin-main') || document.scrollingElement || document.documentElement;
+    var hideTimer = null;
+    var hovering = false;
+    var HIDE_DELAY = 1400;
+    function scrollTop() {
+      return scroller === document.documentElement ? (window.scrollY || 0) : scroller.scrollTop;
+    }
+    function scheduleHide() {
+      if (hideTimer) clearTimeout(hideTimer);
+      hideTimer = setTimeout(function () {
+        hideTimer = null;
+        if (hovering || toc.matches(':focus-within')) return;
+        toc.classList.remove('is-visible');
+      }, HIDE_DELAY);
+    }
+    function show() {
+      toc.classList.add('is-visible');
+      scheduleHide();
+    }
+    function hideNow() {
+      if (hideTimer) { clearTimeout(hideTimer); hideTimer = null; }
+      toc.classList.remove('is-visible');
+    }
     function update() {
-      var top = scroller === document.documentElement ? (window.scrollY || 0) : scroller.scrollTop;
-      toc.classList.toggle('is-visible', top > 80);
+      if (scrollTop() > 80) show();
+      else hideNow();
     }
     scroller.addEventListener('scroll', update, { passive: true });
     window.addEventListener('resize', update);
+    toc.addEventListener('mouseenter', function () {
+      hovering = true;
+      if (hideTimer) { clearTimeout(hideTimer); hideTimer = null; }
+      if (scrollTop() > 80) toc.classList.add('is-visible');
+    });
+    toc.addEventListener('mouseleave', function () {
+      hovering = false;
+      if (scrollTop() > 80) scheduleHide();
+    });
+    toc.addEventListener('focusin', function () {
+      if (hideTimer) { clearTimeout(hideTimer); hideTimer = null; }
+      toc.classList.add('is-visible');
+    });
+    toc.addEventListener('focusout', function () {
+      if (!hovering && scrollTop() > 80) scheduleHide();
+    });
     update();
   })();
 
