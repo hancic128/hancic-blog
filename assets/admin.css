@@ -2286,6 +2286,12 @@ html[data-mode="dark"] .date-field input[type="date"] { color-scheme: dark; }
   max-width: clamp(880px, 78vw, 1180px);
   margin: 0 auto;
 }
+/* 帮助页的常驻静态目录（无 analytics-toc）仍为右侧目录让位，避免长文阅读时被遮挡 */
+@media (min-width: 1101px) {
+  .admin-content:has(.panel > .api-toc:not(.analytics-toc)) {
+    padding-right: 284px;
+  }
+}
 @media (max-width: 1100px) {
   .admin-content:has(.panel > .api-toc) {
     max-width: clamp(720px, 92vw, 1120px);
