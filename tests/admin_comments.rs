@@ -110,6 +110,8 @@ async fn comments_admin_page_and_actions() {
     cfg.comments_api_url = format!("http://{mock_addr}");
     cfg.comments_site_id = "site-test".into();
     cfg.comments_admin_passwd = "remark42-test-pass-123".into();
+    // 本测试不启动后台同步任务（直接调用计数函数）
+    cfg.comments_sync_interval_secs = 0;
 
     let pool = hancic::db::init(&cfg.data_dir).await.unwrap();
     hancic::auth::set_password(&pool, common::TEST_PASSWORD)

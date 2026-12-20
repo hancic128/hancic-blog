@@ -320,6 +320,13 @@ async fn action(
         let body = res.text().await.unwrap_or_default();
         return redirect_err(&state, &describe_error(status, &body));
     }
+    // 仪表盘用的本地评论索引即时对齐（远程 remark42 已成功；索引是派生数据，
+    // 失败只记日志，下一轮定时同步会兜底）。新评论可能尚未进索引，下一轮同步补上。
+    if is_approve {
+        crate::services::comment_index::mark_approved(&state.db, &id).await;
+    } else {
+        crate::services::comment_index::remove_comment(&state.db, &id).await;
+    }
     redirect_msg(
         &state,
         if is_approve {

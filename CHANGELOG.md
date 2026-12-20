@@ -30,6 +30,16 @@
   发件人 / 地域 / 接口地址 / 每日上限）、测试发送、订阅者列表与删除、发送记录查看。
   站点设置页移除原「订阅」区块；AccessKey Secret 只写不回显（留空保持原值），
   `GET/PATCH /api/settings` 返回时脱敏为 `********`。
+- **仪表盘评论统计改用本地索引（面向大评论量）**：新增 `comment_index` 表与后台同步任务，
+  由 remark42 的 **全量导出**（`GET /api/v1/admin/export?mode=stream`，NDJSON 流式解析）首次建立索引，
+  之后默认每 300 秒用 `GET /api/v1/last/1000?since=<游标>` 增量拉新；满 1000 条或距上次全量超过
+  6 小时自动退回全量，待审/删除状态靠全量与后台审核页操作对齐（批准/删除即时更新索引）。
+  仪表盘的总评论卡、评论趋势、评论量排行改查本地 SQLite，不再受 `/last` 最多 1000 条的限制，
+  页面请求也不再外呼 remark42。新增 `comments_sync_interval_secs`（环境变量
+  `COMMENTS_SYNC_INTERVAL_SECS`，默认 300，0 关闭）；同步失败保留旧索引并写
+  `comment_index_last_error`，下轮自动重试。新增 `tests/comment_index_sync.rs`。
+  上一版「最近 1000 条评论」的实现已移除。
+
 - **评论总开关 + 全主题评论支持**：后台「站点设置 → 评论」新增「文章评论」开关
   （`settings.comments_enabled`，默认 0 关闭；`/api/settings` 可写白名单同步加入）。
   开启后全部主题（default / economist / journal / medium / modern）的文章详情页

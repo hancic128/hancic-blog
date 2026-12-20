@@ -133,8 +133,10 @@ docker compose build && docker compose up -d
 ### 💬 评论系统（可选，remark42）
 
 评论引擎不在本二进制内；博客可以与同域子路径部署的 [remark42](https://remark42.com/) 配合使用（`/comments/`）。
-后台「站点设置 → 评论」可开关文章评论；开启后全部主题在文章详情页嵌入评论框，
-并在文章列表/详情与后台显示评论数；审核统一在后台侧栏 **「评论审核」**（`/admin/comments`）进行。
+后台「站点设置 → 评论」打开「文章评论」总开关（`settings.comments_enabled`，默认关闭，可用 `/api/settings` 写）后，
+全部内置主题的文章详情页都会嵌入评论框（宿主由 `SITE_URL` 派生 `{origin}/comments`，site id 取 `COMMENTS_SITE_ID`），
+文章列表 / 搜索 / 专栏 / 详情同时显示评论数；关闭时不渲染评论区、也不请求 remark42。
+审核统一在后台侧栏 **「评论审核」**（`/admin/comments`）进行。
 
 相关环境变量（生产由部署侧注入，`config.toml` 同名小写字段可作兜底；环境变量非空时覆盖）：
 
@@ -144,10 +146,16 @@ docker compose build && docker compose up -d
 | `COMMENTS_API_URL` | 博客服务端访问 remark42 的地址（如 `http://host.docker.internal:8091`）；用于评论计数与后台审核 |
 | `COMMENTS_SITE_ID` | remark42 的 `SITE`（站点标识） |
 | `COMMENTS_ADMIN_PASSWD` | remark42 的 `ADMIN_PASSWD`，**仅服务端调用管理 API 用**；不要写进仓库或镜像，浏览器不会拿到它 |
+| `COMMENTS_SYNC_INTERVAL_SECS` | 评论本地索引的后台同步间隔（秒），默认 `300`；`0` 关闭同步 |
 
 评论数只统计已批准评论（与 remark42 公共计数接口同口径）；待审评论只在后台「评论审核」页可见。
 未配置 `COMMENTS_*` 时，文章列表评论数显示为 0，后台审核页显示配置提示，博客其它功能不受影响。
-`economist` 主题评论组件会跟随博客当前亮暗模式并同步主题配色（`REMARK42.changeTheme`）。
+评论组件会跟随博客当前亮暗模式并同步主题配色（`REMARK42.changeTheme`）。
+
+**仪表盘评论统计**来自博客自己的 SQLite 索引 `comment_index`（由后台任务从 remark42 同步，默认每 5 分钟；
+首次/每 6 小时全量导出、其余增量拉新）。因此不受 remark42 `/last` 最多 1000 条的限制，仪表盘请求也不外呼 remark42；
+同步失败时保留上一次索引并在下轮重试。索引只存评论 id / 线程 URL / 文章 / 时间 / 待审状态，不含评论正文；
+后台审核页批准或删除评论会即时更新索引。
 
 ### 📬 文章订阅（RSS / Atom / 邮件）
 

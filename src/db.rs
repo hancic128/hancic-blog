@@ -108,8 +108,33 @@ pub async fn init(data_dir: &Path) -> Result<Db, sqlx::Error> {
     ensure_like_schema(&pool).await?;
     ensure_page_view_source(&pool).await?;
     ensure_analytics_schema(&pool).await?;
+    ensure_comment_index_schema(&pool).await?;
     seed_default_settings(&pool).await?;
     Ok(pool)
+}
+
+/// 评论本地索引（仪表盘统计用）：从 remark42 导出同步的评论最小字段。
+/// 索引是派生数据，可由同步任务重建；不存评论正文，也不替代 remark42。
+/// - created_at 统一存 UTC 秒级 `YYYY-MM-DDTHH:MM:SSZ`（与站内日期范围边界可直接比较）
+/// - pending=1 表示待审；仪表盘/排行只统计 pending=0
+/// - post_id 由线程 URL 解析并缓存；映射不到（如文章已删）时为 NULL，仍计入总数/趋势
+async fn ensure_comment_index_schema(pool: &Db) -> Result<(), sqlx::Error> {
+    sqlx::raw_sql(
+        "CREATE TABLE IF NOT EXISTS comment_index (
+           id         TEXT PRIMARY KEY,
+           url        TEXT NOT NULL,
+           post_id    INTEGER,
+           created_at TEXT NOT NULL,
+           pending    INTEGER NOT NULL DEFAULT 0
+         );
+         CREATE INDEX IF NOT EXISTS idx_comment_index_created ON comment_index(created_at);
+         CREATE INDEX IF NOT EXISTS idx_comment_index_post ON comment_index(post_id);
+         CREATE INDEX IF NOT EXISTS idx_comment_index_pending_created
+           ON comment_index(pending, created_at);",
+    )
+    .execute(pool)
+    .await?;
+    Ok(())
 }
 
 /// trails 表加 `sha256` 列（幂等：GPX 文件内容哈希，上传去重用）。

@@ -75,6 +75,8 @@ async fn comment_counts_use_post_thread_url() {
     .unwrap();
     cfg.comments_api_url = format!("http://{mock_addr}");
     cfg.comments_site_id = "site-test".into();
+    // 本测试不启动后台同步任务（直接调用计数函数）
+    cfg.comments_sync_interval_secs = 0;
     // 评论总开关默认关闭（comments_enabled=0），需显式开启才会请求 remark42
     hancic::services::settings::set(&pool, "comments_enabled", "1")
         .await
