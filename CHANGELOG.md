@@ -2,6 +2,14 @@
 
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 与 [Semantic Versioning](https://semver.org/lang/zh-CN/)。
 
+## [Unreleased]
+
+### 变更
+
+- **邮件订阅范围改为层级 + 互斥**：`/subscribe` 的订阅范围按「全部文章 / 分类 / 专栏」三组展示，
+  组间互斥（勾选任一组后其余组清空并禁用，前端脚本与后端校验双重保证；分类与专栏同时提交会报
+  「只能选择其中一类」），组内仍可多选。
+
 ## [1.3.2] - 2026-12-20
 
 ### 修复

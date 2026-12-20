@@ -24,13 +24,20 @@
           <input type="email" name="email" required maxlength="254" placeholder="you@example.com" value="{{ sub_email }}">
         </label>
         <div class="subscribe-field">
-          <span>订阅范围（可多选）</span>
+          <span>订阅范围（全部 / 分类 / 专栏 互斥，分类与专栏内可多选）</span>
           <div class="subscribe-scopes">
-            {% for s in sub_scopes %}
-            <label class="subscribe-scope">
-              <input type="checkbox" name="scope" value="{{ s.value }}"{% if s.selected %} checked{% endif %}>
-              <span>{{ s.label }}</span>
-            </label>
+            {% for g in sub_scope_groups %}
+            <div class="subscribe-group" data-scope-group="{{ g.key }}">
+              {% if g.key != "all" %}
+              <div class="subscribe-group-title">{{ g.label }}</div>
+              {% endif %}
+              {% for s in g.options %}
+              <label class="subscribe-scope">
+                <input type="checkbox" name="scope" value="{{ s.value }}" data-group="{{ g.key }}"{% if s.selected %} checked{% endif %}>
+                <span>{{ s.label }}</span>
+              </label>
+              {% endfor %}
+            </div>
             {% endfor %}
           </div>
         </div>
@@ -44,20 +51,32 @@
         (function () {
           var form = document.querySelector('.subscribe-form');
           if (!form) return;
-          var all = form.querySelector('input[name="scope"][value="all"]');
-          if (!all) return;
-          var others = Array.prototype.slice.call(form.querySelectorAll('input[name="scope"]')).filter(function (b) { return b !== all; });
-          function sync() {
-            others.forEach(function (b) {
-              b.disabled = all.checked;
-              if (all.checked) b.checked = false;
+          var boxes = Array.prototype.slice.call(form.querySelectorAll('input[name="scope"]'));
+          if (!boxes.length) return;
+          function groupOf(box) { return box.getAttribute('data-group'); }
+          function sync(activeGroup) {
+            boxes.forEach(function (b) {
+              if (activeGroup && groupOf(b) !== activeGroup) {
+                b.checked = false;
+                b.disabled = true;
+              } else {
+                b.disabled = false;
+              }
             });
           }
-          all.addEventListener('change', sync);
-          others.forEach(function (b) {
-            b.addEventListener('change', function () { if (b.checked) all.checked = false; });
+          boxes.forEach(function (b) {
+            b.addEventListener('change', function () {
+              if (b.checked) {
+                sync(groupOf(b));
+              } else {
+                var still = boxes.some(function (o) { return groupOf(o) === groupOf(b) && o.checked; });
+                if (!still) sync(null);
+              }
+            });
           });
-          sync();
+          // 初始回填：按 全部 > 分类 > 专栏 的优先级只保留一组
+          var checked = boxes.filter(function (b) { return b.checked; });
+          if (checked.length) sync(groupOf(checked[0]));
         })();
       </script>
       {% endif %}

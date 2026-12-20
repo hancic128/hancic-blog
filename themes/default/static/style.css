@@ -1456,6 +1456,9 @@ html { scroll-behavior: smooth; }
 .subscribe-scope { display: flex; align-items: center; gap: .45rem; color: var(--fg); font-size: .9rem; cursor: pointer; }
 .subscribe-field .subscribe-scope input[type="checkbox"] { padding: 0; width: auto; margin: 0; accent-color: var(--accent); }
 .subscribe-scope input:disabled + span { color: var(--muted); opacity: .55; }
+.subscribe-group { display: flex; flex-direction: column; gap: .3rem; }
+.subscribe-group + .subscribe-group { margin-top: .15rem; padding-top: .5rem; border-top: 1px dashed var(--border); }
+.subscribe-group-title { font-size: .78rem; font-weight: 600; letter-spacing: .04em; color: var(--muted); }
 
 /* 侧栏订阅按钮（最热专栏上方） */
 .side-subscribe { display: flex; align-items: center; justify-content: center; gap: .45rem; padding: .7rem 1rem; border-radius: 10px; background: var(--accent); color: #fff; font-size: .9rem; font-weight: 600; text-decoration: none; transition: opacity .2s ease; }

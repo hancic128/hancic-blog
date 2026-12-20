@@ -8,8 +8,8 @@ use axum::extract::State;
 use axum::http::HeaderMap;
 use axum::response::IntoResponse;
 use axum::routing::post;
-use base64::engine::general_purpose::STANDARD;
 use base64::Engine as _;
+use base64::engine::general_purpose::STANDARD;
 use chrono::{Duration, SecondsFormat, Utc};
 use common::{extract_csrf, start_server_with_cfg, test_config};
 use hancic::db::{self, Db};
@@ -203,7 +203,11 @@ async fn aliyun_subscribe_confirm_and_unsubscribe_flow() {
         "订阅页应有邮箱输入框: {html}"
     );
     assert!(html.contains("name=\"scope\""), "订阅页应有订阅范围选择");
-    assert!(html.contains("分类：技术"), "范围选项应包含分类");
+    assert!(
+        html.contains("data-scope-group=\"category\""),
+        "范围选项应包含分类分组"
+    );
+    assert!(html.contains("<span>技术</span>"), "分类分组应列出分类名");
 
     // 提交订阅 → 302 回订阅页提示查收确认邮件
     let res = client
@@ -371,8 +375,8 @@ async fn aliyun_subscribe_confirm_and_unsubscribe_flow() {
     }
 }
 
-/// 多选订阅范围：一次提交多个范围 → 一封确认邮件 → 一个链接同时激活；
-/// 勾选「全部文章」时其它范围被忽略；确认「全部文章」后清理该邮箱其它范围。
+/// 多选订阅范围：同一分组内多选 → 一封确认邮件 → 一个链接同时激活；
+/// 勾选「全部文章」时其它范围被忽略；分类与专栏互斥；确认「全部文章」后清理其它范围。
 #[tokio::test]
 async fn multi_select_scopes_share_one_confirmation() {
     let (endpoint, captured) = spawn_mock(r#"{"RequestId":"req-1"}"#).await;
@@ -382,13 +386,16 @@ async fn multi_select_scopes_share_one_confirmation() {
     taxonomy::create_category(&pool, "技术", "tech", 0)
         .await
         .unwrap();
+    taxonomy::create_category(&pool, "生活", "life", 1)
+        .await
+        .unwrap();
     columns::create_column(&pool, "专栏甲", "col-a", 0, "描述")
         .await
         .unwrap();
     let (addr, client) = start_server_with_cfg(cfg).await;
     let base = format!("http://{addr}");
 
-    // 订阅页范围选项渲染为复选框（可多选）
+    // 订阅页范围按「全部 / 分类 / 专栏」层级渲染为复选框（组间互斥由前端脚本控制）
     let html = client
         .get(format!("{base}/subscribe"))
         .send()
@@ -398,21 +405,32 @@ async fn multi_select_scopes_share_one_confirmation() {
         .await
         .unwrap();
     assert!(
-        html.contains("type=\"checkbox\" name=\"scope\" value=\"category:tech\""),
-        "范围应渲染为复选框: {html}"
+        html.contains(
+            "type=\"checkbox\" name=\"scope\" value=\"category:tech\" data-group=\"category\""
+        ),
+        "范围应渲染为带分组标记的复选框: {html}"
     );
     assert!(
-        html.contains("type=\"checkbox\" name=\"scope\" value=\"all\" checked"),
+        html.contains("data-scope-group=\"all\""),
+        "应有全部文章分组"
+    );
+    assert!(
+        html.contains("data-scope-group=\"category\""),
+        "应有分类分组"
+    );
+    assert!(html.contains("data-scope-group=\"column\""), "应有专栏分组");
+    assert!(
+        html.contains("type=\"checkbox\" name=\"scope\" value=\"all\" data-group=\"all\" checked"),
         "默认选中全部文章"
     );
 
-    // 同时勾选分类 + 专栏 → 只发一封确认邮件
+    // 同时勾选两个分类 → 只发一封确认邮件
     let res = client
         .post(format!("{base}/subscribe/email"))
         .form(&[
             ("email", "multi@example.com"),
             ("scope", "category:tech"),
-            ("scope", "column:col-a"),
+            ("scope", "category:life"),
             ("agree", "1"),
         ])
         .send()
@@ -427,8 +445,8 @@ async fn multi_select_scopes_share_one_confirmation() {
     assert_eq!(reqs.len(), 1, "多选范围只发一封确认邮件");
     let pairs = parse_aliyun_form(&reqs[0].body);
     let html_body = form_value(&pairs, "HtmlBody").to_string();
-    assert!(html_body.contains("分类：技术"), "确认邮件应列出分类范围");
-    assert!(html_body.contains("专栏：专栏甲"), "确认邮件应列出专栏范围");
+    assert!(html_body.contains("分类：技术"), "确认邮件应列出技术分类");
+    assert!(html_body.contains("分类：生活"), "确认邮件应列出生活分类");
     let marker = "/subscribe/confirm?token=";
     let start = html_body.find(marker).expect("确认邮件应含确认链接") + marker.len();
     let token: String = html_body[start..]
@@ -444,10 +462,35 @@ async fn multi_select_scopes_share_one_confirmation() {
     .await
     .unwrap();
     assert_eq!(rows.len(), 2);
-    assert_eq!(rows[0].0, "category:tech");
-    assert_eq!(rows[1].0, "column:col-a");
+    assert_eq!(rows[0].0, "category:life");
+    assert_eq!(rows[1].0, "category:tech");
     assert!(rows.iter().all(|r| r.1 == "pending"));
     assert!(rows.iter().all(|r| r.2 == token), "同组共用确认令牌");
+
+    // 分类与专栏互斥：同时提交两类范围被拒绝
+    let res = client
+        .post(format!("{base}/subscribe/email"))
+        .form(&[
+            ("email", "mixed@example.com"),
+            ("scope", "category:tech"),
+            ("scope", "column:col-a"),
+            ("agree", "1"),
+        ])
+        .send()
+        .await
+        .unwrap();
+    let loc = res.headers().get("location").unwrap().to_str().unwrap();
+    assert!(
+        pct_decode(loc).contains("只能选择其中一类"),
+        "分类与专栏应互斥: {loc}"
+    );
+    let mixed: i64 =
+        sqlx::query_scalar("SELECT COUNT(*) FROM subscribers WHERE email = 'mixed@example.com'")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(mixed, 0, "被拒绝的提交不应写入订阅者");
+    assert_eq!(captured.lock().unwrap().len(), 1, "被拒绝的提交不应发信");
 
     // 点击确认链接：两个范围一次全部激活
     let res = client
@@ -727,13 +770,14 @@ async fn tencent_notify_matches_scopes_and_dedupes() {
             r.headers.get("x-tc-region").unwrap().to_str().unwrap(),
             "ap-guangzhou"
         );
-        assert!(r
-            .headers
-            .get("authorization")
-            .unwrap()
-            .to_str()
-            .unwrap()
-            .starts_with("TC3-HMAC-SHA256 Credential=testid/"));
+        assert!(
+            r.headers
+                .get("authorization")
+                .unwrap()
+                .to_str()
+                .unwrap()
+                .starts_with("TC3-HMAC-SHA256 Credential=testid/")
+        );
         let body: serde_json::Value = serde_json::from_str(&r.body).unwrap();
         assert_eq!(body["FromEmailAddress"], "noreply@example.com");
         let to = body["Destination"][0].as_str().unwrap().to_string();

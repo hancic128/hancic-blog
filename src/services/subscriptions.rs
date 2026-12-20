@@ -158,22 +158,31 @@ pub async fn scope_label(db: &Db, scope: &str) -> String {
     scope.to_string()
 }
 
-/// 订阅页的订阅范围选项（全部文章 + 各分类 + 各专栏）。
-pub async fn scope_options(db: &Db) -> Result<Vec<Value>, AppError> {
-    let mut out = vec![json!({ "value": SCOPE_ALL, "label": "全部文章" })];
-    for c in taxonomy::list_categories(db).await? {
-        out.push(json!({
-            "value": format!("category:{}", c.slug),
-            "label": format!("分类：{}", c.name),
-        }));
+/// 订阅页的层级范围选项：全部文章 / 分类（可多选）/ 专栏（可多选）。
+/// 三组互斥：勾选其中一组时，其它组的选项不可选。
+pub async fn scope_groups(db: &Db) -> Result<Vec<Value>, AppError> {
+    let mut groups = vec![json!({
+        "key": "all",
+        "label": "全部文章",
+        "options": [{ "value": SCOPE_ALL, "label": "全部文章" }],
+    })];
+    let categories: Vec<Value> = taxonomy::list_categories(db)
+        .await?
+        .into_iter()
+        .map(|c| json!({ "value": format!("category:{}", c.slug), "label": c.name }))
+        .collect();
+    if !categories.is_empty() {
+        groups.push(json!({ "key": "category", "label": "分类", "options": categories }));
     }
-    for c in columns::list_columns(db).await? {
-        out.push(json!({
-            "value": format!("column:{}", c.slug),
-            "label": format!("专栏：{}", c.name),
-        }));
+    let columns: Vec<Value> = columns::list_columns(db)
+        .await?
+        .into_iter()
+        .map(|c| json!({ "value": format!("column:{}", c.slug), "label": c.name }))
+        .collect();
+    if !columns.is_empty() {
+        groups.push(json!({ "key": "column", "label": "专栏", "options": columns }));
     }
-    Ok(out)
+    Ok(groups)
 }
 
 /// 规范化多选范围：去空白、去重、保序；包含 `all` 时只保留 `all`。
@@ -307,6 +316,12 @@ pub async fn public_subscribe(
     // 包含「全部文章」时其它范围无需保留
     if scopes.iter().any(|s| s == SCOPE_ALL) {
         scopes = vec![SCOPE_ALL.to_string()];
+    }
+    // 「全部文章」/「分类」/「专栏」三类互斥：分类与专栏不能同时选
+    let has_category = scopes.iter().any(|s| s.starts_with("category:"));
+    let has_column = scopes.iter().any(|s| s.starts_with("column:"));
+    if has_category && has_column {
+        return Err("「分类」与「专栏」订阅只能选择其中一类".to_string());
     }
 
     let existing: Vec<Subscriber> = sqlx::query_as::<_, Subscriber>(&format!(

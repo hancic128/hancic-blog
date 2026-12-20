@@ -1029,18 +1029,22 @@ async fn subscribe_page(
         if selected.is_empty() {
             selected.push(subscriptions::SCOPE_ALL.to_string());
         }
-        let scopes: Vec<Value> = subscriptions::scope_options(&state.db)
+        let groups: Vec<Value> = subscriptions::scope_groups(&state.db)
             .await?
             .into_iter()
-            .map(|mut s| {
-                let checked = s["value"]
-                    .as_str()
-                    .is_some_and(|v| selected.iter().any(|sel| sel == v));
-                s["selected"] = json!(checked);
-                s
+            .map(|mut g| {
+                if let Some(options) = g["options"].as_array_mut() {
+                    for s in options {
+                        let checked = s["value"]
+                            .as_str()
+                            .is_some_and(|v| selected.iter().any(|sel| sel == v));
+                        s["selected"] = json!(checked);
+                    }
+                }
+                g
             })
             .collect();
-        ctx.insert("sub_scopes", &scopes);
+        ctx.insert("sub_scope_groups", &groups);
         let notice_key = query.get("notice").map(String::as_str).unwrap_or("");
         let notice = match notice_key {
             "check_email" => "确认邮件已发送，请查收并点击邮件中的链接完成订阅。",
