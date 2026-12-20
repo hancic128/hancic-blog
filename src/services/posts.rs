@@ -254,9 +254,11 @@ pub async fn get_post_by_uuid(db: &Db, uuid: &str) -> Result<Option<Post>, AppEr
     Ok(row.map(Post::from))
 }
 
+/// 文章的规范访问路径（canonical）：普通文章走可读的 slug，独立页走 `/page/{slug}`。
+/// 旧的 `/post/{uuid}` 地址仍可访问，由路由层 308 永久重定向到这里。
 pub fn public_post_path(post: &Post) -> String {
     match post.post_type {
-        PostType::Post => format!("/post/{}", post.uuid),
+        PostType::Post => format!("/post/{}", post.slug),
         PostType::Page => format!("/page/{}", post.slug),
     }
 }

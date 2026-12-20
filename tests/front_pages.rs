@@ -36,9 +36,9 @@ async fn create_published_post(
     .id
 }
 
-/// 按 id 查文章 UUID（用于 UUID 路由断言）。
-async fn post_id_uuid(pool: &db::Db, id: i64) -> String {
-    posts::get_post(pool, id).await.unwrap().unwrap().uuid
+/// 按 id 查文章 slug（canonical 路由）。
+async fn post_id_slug(pool: &db::Db, id: i64) -> String {
+    posts::get_post(pool, id).await.unwrap().unwrap().slug
 }
 
 async fn get_html(app: &axum::Router, uri: &str) -> (StatusCode, String) {
@@ -53,6 +53,22 @@ async fn get_html(app: &axum::Router, uri: &str) -> (StatusCode, String) {
         .unwrap()
         .to_vec();
     (status, String::from_utf8(bytes).unwrap())
+}
+
+/// 只取状态码与 `Location` 响应头（重定向断言用）。
+async fn get_location(app: &axum::Router, uri: &str) -> (StatusCode, Option<String>) {
+    let res = app
+        .clone()
+        .oneshot(Request::builder().uri(uri).body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    let status = res.status();
+    let location = res
+        .headers()
+        .get(axum::http::header::LOCATION)
+        .and_then(|v| v.to_str().ok())
+        .map(str::to_string);
+    (status, location)
 }
 
 #[tokio::test]
@@ -72,14 +88,19 @@ async fn post_page_renders_markdown() {
     let id = create_published_post(&pool, "第一篇文章", None, vec!["rust".into()]).await;
     let post = posts::get_post(&pool, id).await.unwrap().unwrap();
 
-    // 旧 slug 链接现在应永久重定向到 UUID 链接
-    let (status, _html) = get_html(&app, "/post/第一篇文章").await;
-    assert_eq!(status, StatusCode::PERMANENT_REDIRECT);
-
-    let (status, html) = get_html(&app, &format!("/post/{}", post.uuid)).await;
+    // canonical 是 slug 地址：slug 直接 200
+    let (status, html) = get_html(&app, "/post/第一篇文章").await;
     assert_eq!(status, StatusCode::OK);
     assert!(html.contains("<h1"));
     assert!(html.contains("正文内容"));
+
+    // 旧 UUID 链接 308 永久重定向到 slug 地址（Location 百分号编码）
+    let (status, location) = get_location(&app, &format!("/post/{}", post.uuid)).await;
+    assert_eq!(status, StatusCode::PERMANENT_REDIRECT);
+    assert_eq!(
+        location.as_deref(),
+        Some("/post/%E7%AC%AC%E4%B8%80%E7%AF%87%E6%96%87%E7%AB%A0")
+    );
 }
 
 #[tokio::test]
@@ -104,9 +125,9 @@ async fn post_page_renders_cjk_bold_with_earlier_asterisk() {
     .await
     .unwrap()
     .id;
-    let uuid = post_id_uuid(&pool, id).await;
+    let slug = post_id_slug(&pool, id).await;
 
-    let (status, html) = get_html(&app, &format!("/post/{uuid}")).await;
+    let (status, html) = get_html(&app, &format!("/post/{slug}")).await;
     assert_eq!(status, StatusCode::OK);
     // 正文应渲染成 <strong>，而非退化成字面 `** 加粗 **`
     assert!(
@@ -125,7 +146,7 @@ async fn post_page_renders_share_meta_tags() {
     let id = create_published_post(&pool, "分享文章", None, vec![]).await;
     let post = posts::get_post(&pool, id).await.unwrap().unwrap();
 
-    let (status, html) = get_html(&app, &format!("/post/{}", post.uuid)).await;
+    let (status, html) = get_html(&app, &format!("/post/{}", post.slug)).await;
     assert_eq!(status, StatusCode::OK);
     assert!(html.contains(r#"<link rel="canonical" href="https://example.test/post/"#));
     assert!(html.contains(r#"property="og:type" content="article""#));
@@ -143,7 +164,7 @@ async fn post_page_uses_site_logo_as_absolute_share_image() {
     let id = create_published_post(&pool, "Logo 分享文章", None, vec![]).await;
     let post = posts::get_post(&pool, id).await.unwrap().unwrap();
 
-    let (status, html) = get_html(&app, &format!("/post/{}", post.uuid)).await;
+    let (status, html) = get_html(&app, &format!("/post/{}", post.slug)).await;
     assert_eq!(status, StatusCode::OK);
     assert!(
         html.contains(
@@ -164,7 +185,7 @@ async fn post_page_omits_share_image_when_logo_missing() {
     let id = create_published_post(&pool, "无 Logo 分享文章", None, vec![]).await;
     let post = posts::get_post(&pool, id).await.unwrap().unwrap();
 
-    let (status, html) = get_html(&app, &format!("/post/{}", post.uuid)).await;
+    let (status, html) = get_html(&app, &format!("/post/{}", post.slug)).await;
     assert_eq!(status, StatusCode::OK);
     assert!(!html.contains(r#"property="og:image""#));
     assert!(!html.contains(r#"name="twitter:image""#));
@@ -185,7 +206,7 @@ async fn post_page_prefers_og_image_over_site_logo() {
     let id = create_published_post(&pool, "OG 分享文章", None, vec![]).await;
     let post = posts::get_post(&pool, id).await.unwrap().unwrap();
 
-    let (status, html) = get_html(&app, &format!("/post/{}", post.uuid)).await;
+    let (status, html) = get_html(&app, &format!("/post/{}", post.slug)).await;
     assert_eq!(status, StatusCode::OK);
     assert!(
         html.contains(
@@ -215,7 +236,7 @@ async fn post_page_falls_back_to_site_logo_when_og_image_empty() {
     let id = create_published_post(&pool, "回退 Logo 分享文章", None, vec![]).await;
     let post = posts::get_post(&pool, id).await.unwrap().unwrap();
 
-    let (status, html) = get_html(&app, &format!("/post/{}", post.uuid)).await;
+    let (status, html) = get_html(&app, &format!("/post/{}", post.slug)).await;
     assert_eq!(status, StatusCode::OK);
     assert!(
         html.contains(
@@ -237,7 +258,7 @@ async fn post_page_og_image_accepts_absolute_url() {
     let id = create_published_post(&pool, "外链分享图文章", None, vec![]).await;
     let post = posts::get_post(&pool, id).await.unwrap().unwrap();
 
-    let (status, html) = get_html(&app, &format!("/post/{}", post.uuid)).await;
+    let (status, html) = get_html(&app, &format!("/post/{}", post.slug)).await;
     assert_eq!(status, StatusCode::OK);
     assert!(
         html.contains(r#"property="og:image" content="https://cdn.example.test/og.jpg""#),
@@ -257,7 +278,7 @@ async fn post_page_uses_og_image_without_site_logo() {
     let id = create_published_post(&pool, "仅 OG 图文章", None, vec![]).await;
     let post = posts::get_post(&pool, id).await.unwrap().unwrap();
 
-    let (status, html) = get_html(&app, &format!("/post/{}", post.uuid)).await;
+    let (status, html) = get_html(&app, &format!("/post/{}", post.slug)).await;
     assert_eq!(status, StatusCode::OK);
     assert!(
         html.contains(
@@ -556,7 +577,7 @@ async fn post_page_shows_like_button_and_count() {
 
     let (status, html) = get_html(
         &app,
-        &format!("/post/{}", post_id_uuid(&pool, post_id).await),
+        &format!("/post/{}", post_id_slug(&pool, post_id).await),
     )
     .await;
     assert_eq!(status, StatusCode::OK);
@@ -601,7 +622,7 @@ async fn front_pages_include_like_toggle_script() {
 
     let (post_status, post_html) = get_html(
         &app,
-        &format!("/post/{}", post_id_uuid(&pool, post_id).await),
+        &format!("/post/{}", post_id_slug(&pool, post_id).await),
     )
     .await;
     assert_eq!(post_status, StatusCode::OK);
@@ -1026,7 +1047,7 @@ async fn post_comments_follow_admin_toggle() {
     let app = hancic::app(cfg).await.unwrap();
     let id = create_published_post(&pool, "评论测试文章", None, vec![]).await;
     let post = posts::get_post(&pool, id).await.unwrap().unwrap();
-    let url = format!("/post/{}", post.uuid);
+    let url = format!("/post/{}", post.slug);
 
     // 默认关闭：详情页不渲染评论区与评论数，列表页也不显示评论数
     let (status, html) = get_html(&app, &url).await;
@@ -1078,7 +1099,7 @@ async fn all_builtin_themes_support_comments() {
         let app = hancic::app(cfg).await.unwrap();
         let id = create_published_post(&pool, "主题评论测试文章", None, vec![]).await;
         let post = posts::get_post(&pool, id).await.unwrap().unwrap();
-        let url = format!("/post/{}", post.uuid);
+        let url = format!("/post/{}", post.slug);
 
         let (status, html) = get_html(&app, &url).await;
         assert_eq!(status, StatusCode::OK, "主题 {theme} 文章页应正常渲染");

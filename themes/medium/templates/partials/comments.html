@@ -1,13 +1,14 @@
 {# 评论区（remark42）：由后台「站点设置 → 评论」总开关控制（site.comments.enabled），
    宿主地址 + site_id 由部署配置（SITE_URL / COMMENTS_SITE_ID）注入 site.comments。
-   线程 URL 用 remark42 默认的 window.location.origin + pathname：不能依赖 canonical URL
-   （线上 remark42 的 site_url 是占位符），文章路由最终 301 到 /post/{uuid}，路径稳定。
+   线程 URL 固定为历史 UUID 地址（/post/{uuid}，与已存评论的 locator 一致），不随 canonical
+   的 slug 地址变化：由服务端注入 comment_thread_url → remark_config.url；未注入时 remark42
+   仍回退默认的 window.location.origin + pathname。
    主题：remark42 的 "auto" 只看系统 prefers-color-scheme；博客亮暗还受本地设置
    （localStorage: hancic-theme）和 html[data-mode] 控制，显式同步避免文字融进背景。 #}
 {% if site.comments.enabled %}
 <section class="post-comments" id="comments" aria-label="评论">
   <h2 class="post-comments-title">评论</h2>
-  <div id="remark42" data-host="{{ site.comments.host }}" data-site="{{ site.comments.site_id }}">评论加载中…</div>
+  <div id="remark42" data-host="{{ site.comments.host }}" data-site="{{ site.comments.site_id }}"{% if comment_thread_url %} data-url="{{ comment_thread_url }}"{% endif %}>评论加载中…</div>
   <script>
     (function () {
       function hancicRemarkTheme() {
@@ -65,6 +66,8 @@
           "--line-brighter-color": "38, 38, 38"
         }
       };
+      // 线程 URL 固定为历史 UUID 地址（服务端 comment_thread_url），不随 canonical 的 slug 变化
+      if (root.dataset.url) remark_config.url = root.dataset.url;
       window.remark_config = remark_config;
       function sync() {
         if (window.REMARK42 && typeof window.REMARK42.changeTheme === "function") {

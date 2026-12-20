@@ -92,6 +92,8 @@ async fn fill(
             "returning_visitors": 0,
             "bot_views": 0,
             "views_per_visitor": 0.0,
+            "ai_referral_views": 0,
+            "ai_crawler_views": 0,
         }),
     );
     ctx.insert("devices", &Vec::<serde_json::Value>::new());
@@ -117,6 +119,13 @@ async fn fill(
     );
 
     let summary = analytics::visitor_summary(&state.db, from, to, tz).await?;
+    // AI 统计（失败只降级为 0，不拖垮整页）
+    let ai = analytics::ai_stats(&state.db, from, to, tz)
+        .await
+        .unwrap_or(analytics::AiStats {
+            referral_views: 0,
+            crawler_views: 0,
+        });
     let daily = analytics::daily_visitors(&state.db, from, to, tz).await?;
     let devices = analytics::by_device(&state.db, from, to, tz).await?;
     let browsers = analytics::by_browser(&state.db, from, to, tz).await?;
@@ -145,6 +154,8 @@ async fn fill(
             "returning_visitors": summary.returning_visitors,
             "bot_views": summary.bot_views,
             "views_per_visitor": (summary.views_per_visitor * 10.0).round() / 10.0,
+            "ai_referral_views": ai.referral_views,
+            "ai_crawler_views": ai.crawler_views,
         }),
     );
 

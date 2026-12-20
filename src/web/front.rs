@@ -62,6 +62,7 @@ pub fn routes() -> Router<AppState> {
         .route("/uploads/{*path}", get(serve_uploads))
         .route("/theme/{name}/static/{*path}", get(serve_theme_static))
         .merge(super::feed::routes())
+        .merge(super::seo::routes())
 }
 
 /// 站点信息上下文：`site` 对象含 name/desc/nav/social/active_theme/mode。
@@ -333,6 +334,46 @@ fn resolve_preview(state: &AppState, query: &HashMap<String, String>) -> Option<
 
 // ---------- 页面 handler ----------
 
+/// 站点名（`site_context` 注入的 `site.name`）。
+fn site_name_of(ctx: &Context) -> String {
+    ctx.get("site")
+        .and_then(|s| s.get_from_path("name"))
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .to_string()
+}
+
+/// 站点描述（`site_context` 注入的 `site.desc`）。
+fn site_desc_of(ctx: &Context) -> String {
+    ctx.get("site")
+        .and_then(|s| s.get_from_path("desc"))
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .to_string()
+}
+
+/// 注入页面级 `<title>` 与 `<meta name="description">`（各主题 header 统一消费）。
+/// 标题统一为「页面标题 · 站点名」；页面标题缺省时回退站点名（模板里的 default）。
+/// 描述为空时不注入，模板回退 `site.desc`。
+fn set_page_meta(ctx: &mut Context, title: Option<&str>, description: Option<&str>) {
+    let site_name = site_name_of(ctx);
+    let page_title = match title.map(str::trim).filter(|t| !t.is_empty()) {
+        Some(t) if !site_name.is_empty() => format!("{t} · {site_name}"),
+        Some(t) => t.to_string(),
+        None => site_name,
+    };
+    ctx.insert("page_title", &page_title);
+    if let Some(d) = description.map(str::trim).filter(|d| !d.is_empty()) {
+        ctx.insert("page_description", d);
+    }
+}
+
+/// 注入 JSON-LD（已序列化的 `<script type="application/ld+json">` 内容，
+/// `<` 已在 [`super::seo::json_ld_script`] 里转义，模板侧 `| safe` 直出）。
+fn set_json_ld(ctx: &mut Context, value: Value) {
+    ctx.insert("json_ld", &super::seo::json_ld_script(&value));
+}
+
 /// 分类 / 专栏 / 标签页的订阅源自发现信息（主题 `<head>` 输出 alternate 链接）。
 /// 订阅总开关关闭时返回 None（不注入，模板不渲染）。
 async fn feed_scope_value(
@@ -429,6 +470,16 @@ async fn index(
         ctx.insert("current_sort", &sort.field);
         let sort_base = format!("{}/", state.config.base_path);
         ctx.insert("sort_base", &sort_base);
+        let site_name = site_name_of(&ctx);
+        let site_desc = site_desc_of(&ctx);
+        set_json_ld(
+            &mut ctx,
+            super::seo::website_json_ld(
+                &site_name,
+                &site_desc,
+                &super::seo::public_base(&state.config),
+            ),
+        );
         Ok::<_, AppError>(ctx)
     }
     .await;
@@ -481,6 +532,11 @@ async fn archives_page(
         let month_base = format!("{}/archives", state.config.base_path);
         ctx.insert("month_base", &month_base);
         ctx.insert("sort_base", &month_base);
+        set_page_meta(
+            &mut ctx,
+            Some("文章归档"),
+            Some("全部已发布文章的归档列表，按时间排列。"),
+        );
         Ok::<_, AppError>(ctx)
     }
     .await;
@@ -498,19 +554,21 @@ async fn post_page(
 ) -> Response {
     let preview = resolve_preview(&state, &query);
     let out = async {
-        let post = if let Some(post) = posts::get_post_by_uuid(&state.db, &id)
+        // canonical 是可读的 slug 地址；旧 UUID 地址 308 永久重定向到 slug
+        let post = if let Some(post) = posts::get_post_by_slug(&state.db, &id)
             .await?
             .filter(|p| p.status == PostStatus::Published && p.post_type == PostType::Post)
         {
             post
-        } else if let Some(post) = posts::get_post_by_slug(&state.db, &id)
+        } else if let Some(post) = posts::get_post_by_uuid(&state.db, &id)
             .await?
             .filter(|p| p.status == PostStatus::Published && p.post_type == PostType::Post)
         {
+            // slug 可能含中文，Location 头必须百分号编码
             let target = format!(
                 "{}{}",
                 state.config.base_path,
-                posts::public_post_path(&post)
+                super::seo::encode_path(&posts::public_post_path(&post))
             );
             return Ok::<_, AppError>(axum::response::Redirect::permanent(&target).into_response());
         } else {
@@ -545,7 +603,7 @@ async fn post_page(
             &post.title,
             post.excerpt.as_str(),
             &post.content_md,
-            &format!("/post/{}", post.uuid),
+            &posts::public_post_path(&post),
             site.and_then(|v| v.get_from_path("name"))
                 .and_then(|v| v.as_str())
                 .unwrap_or("我的博客"),
@@ -554,7 +612,18 @@ async fn post_page(
                 .and_then(|v| v.as_str())
                 .filter(|l| !l.trim().is_empty()),
         );
+        let description = share["description"].as_str().unwrap_or("").to_string();
+        let canonical_url = share["canonical_url"].as_str().unwrap_or("").to_string();
+        let share_image = share["og_image"].as_str().map(str::to_string);
         ctx.insert("share", &share);
+        // 评论线程 URL 固定为历史 UUID 地址（与已存评论一致），不随 canonical 的 slug 变化
+        if let Some(thread_url) =
+            crate::services::comments::thread_url(&state.config, &post)
+        {
+            ctx.insert("comment_thread_url", &thread_url);
+        }
+        set_page_meta(&mut ctx, Some(&post.title), Some(&description));
+        let category_name = category.as_ref().map(|c| c.name.clone());
         ctx.insert(
             "category",
             &category
@@ -589,6 +658,23 @@ async fn post_page(
         let word_count = html_word_count(&content_html);
         ctx.insert("word_count", &word_count);
         ctx.insert("read_minutes", &word_count.div_ceil(300).max(1));
+        let site_name = site_name_of(&ctx);
+        let site_home = format!("{}/", super::seo::public_base(&state.config));
+        let keywords: Vec<String> = tags.iter().map(|t| t.name.clone()).collect();
+        set_json_ld(
+            &mut ctx,
+            super::seo::blog_posting_json_ld(
+                &post,
+                &description,
+                &canonical_url,
+                &site_name,
+                &site_home,
+                share_image.as_deref(),
+                word_count,
+                category_name.as_deref(),
+                &keywords,
+            ),
+        );
         record_view_once(&state, &post, &headers).await;
         Ok::<_, AppError>(render(&state, "post.html", &ctx, preview.as_deref()).await)
     }
@@ -651,11 +737,17 @@ async fn page_page(
         .await?;
         ctx.insert("page", &post_value(&page, false));
         let site = ctx.get("site");
+        // 关于页同时挂在 /about 与 /page/about：canonical 统一取 /about
+        let canonical_path = if page.slug == "about" {
+            "/about".to_string()
+        } else {
+            format!("/page/{}", page.slug)
+        };
         let share = share_context(
             &page.title,
             page.excerpt.as_str(),
             &page.content_md,
-            &format!("/page/{}", page.slug),
+            &canonical_path,
             site.and_then(|v| v.get_from_path("name"))
                 .and_then(|v| v.as_str())
                 .unwrap_or("我的博客"),
@@ -664,7 +756,24 @@ async fn page_page(
                 .and_then(|v| v.as_str())
                 .filter(|l| !l.trim().is_empty()),
         );
+        let description = share["description"].as_str().unwrap_or("").to_string();
+        let canonical_url = share["canonical_url"].as_str().unwrap_or("").to_string();
         ctx.insert("share", &share);
+        set_page_meta(&mut ctx, Some(&page.title), Some(&description));
+        let site_name = site_name_of(&ctx);
+        let site_home = format!("{}/", super::seo::public_base(&state.config));
+        set_json_ld(
+            &mut ctx,
+            super::seo::web_page_json_ld(
+                &page.title,
+                &description,
+                &canonical_url,
+                &site_name,
+                &site_home,
+                page.published_at,
+                page.updated_at,
+            ),
+        );
         // 页面正文（带标题锚点）+ 目录，供右侧栏导航（内容长时便于跳转）
         let (content_html, toc) = crate::markdown::render_with_toc(&page.content_md);
         ctx.insert("content_html", &content_html);
@@ -717,7 +826,24 @@ async fn about_page(
                 .and_then(|v| v.as_str())
                 .filter(|l| !l.trim().is_empty()),
         );
+        let description = share["description"].as_str().unwrap_or("").to_string();
+        let canonical_url = share["canonical_url"].as_str().unwrap_or("").to_string();
         ctx.insert("share", &share);
+        set_page_meta(&mut ctx, Some(&page.title), Some(&description));
+        let site_name = site_name_of(&ctx);
+        let site_home = format!("{}/", super::seo::public_base(&state.config));
+        set_json_ld(
+            &mut ctx,
+            super::seo::web_page_json_ld(
+                &page.title,
+                &description,
+                &canonical_url,
+                &site_name,
+                &site_home,
+                page.published_at,
+                page.updated_at,
+            ),
+        );
         let (content_html, toc) = crate::markdown::render_with_toc(&page.content_md);
         ctx.insert("content_html", &content_html);
         ctx.insert(
@@ -788,6 +914,7 @@ async fn moments_page(
         ctx.insert("current_month", &month);
         let month_base = format!("{}/moments", state.config.base_path);
         ctx.insert("month_base", &month_base);
+        set_page_meta(&mut ctx, Some("说说"), Some("碎片化的日常记录与随想。"));
         Ok::<_, AppError>(ctx)
     }
     .await;
@@ -840,6 +967,9 @@ async fn category_page(
         );
         let sort_base = format!("{}/category/{}", state.config.base_path, category.slug);
         ctx.insert("sort_base", &sort_base);
+        let page_title = format!("分类：{}", category.name);
+        let page_desc = format!("「{}」分类下的全部文章。", category.name);
+        set_page_meta(&mut ctx, Some(&page_title), Some(&page_desc));
         Ok::<_, AppError>(ctx)
     }
     .await;
@@ -891,6 +1021,13 @@ async fn column_page(
         }
         let sort_base = format!("{}/column/{}", state.config.base_path, column.slug);
         ctx.insert("sort_base", &sort_base);
+        let page_title = format!("专栏：{}", column.name);
+        let page_desc = if column.description.trim().is_empty() {
+            format!("「{}」专栏下的全部文章。", column.name)
+        } else {
+            column.description.trim().to_string()
+        };
+        set_page_meta(&mut ctx, Some(&page_title), Some(&page_desc));
         Ok::<_, AppError>(ctx)
     }
     .await;
@@ -950,6 +1087,7 @@ async fn columns_page(
         }
         ctx.insert("columns", &json!(cards));
         ctx.insert("has_columns", &!columns.is_empty());
+        set_page_meta(&mut ctx, Some("专栏"), Some("全部专栏总览。"));
         Ok::<_, AppError>(ctx)
     }
     .await;
@@ -999,6 +1137,9 @@ async fn tag_page(
         let month_base = format!("{}/tag/{slug}", state.config.base_path);
         ctx.insert("month_base", &month_base);
         ctx.insert("sort_base", &month_base);
+        let page_title = format!("标签：{}", tag.name);
+        let page_desc = format!("标签「{}」下的全部文章。", tag.name);
+        set_page_meta(&mut ctx, Some(&page_title), Some(&page_desc));
         Ok::<_, AppError>(ctx)
     }
     .await;
@@ -1080,6 +1221,14 @@ async fn subscribe_page(
         ctx.insert(
             "sub_email",
             query.get("email").map(String::as_str).unwrap_or(""),
+        );
+        let site_name = site_name_of(&ctx);
+        set_page_meta(
+            &mut ctx,
+            Some("订阅更新"),
+            Some(&format!(
+                "通过 RSS / Atom 或邮件订阅「{site_name}」的文章更新。"
+            )),
         );
         Ok::<_, AppError>(ctx)
     }
@@ -1220,6 +1369,14 @@ async fn search_page(
             moments::search_moments(&state.db, q.trim(), 20).await?
         };
         ctx.insert("moments", &moment_search_value(&moments));
+        let search_title = if q.trim().is_empty() {
+            "搜索".to_string()
+        } else {
+            format!("搜索：{}", q.trim())
+        };
+        set_page_meta(&mut ctx, Some(&search_title), Some("站内搜索结果。"));
+        // 搜索结果页不进搜索引擎索引
+        ctx.insert("page_robots", &"noindex, follow");
         Ok::<_, AppError>(ctx)
     }
     .await;
@@ -1296,6 +1453,11 @@ async fn trails_page(
         ctx.insert("trails", &trail_card_value(&trails));
         ctx.insert("trail_count", &trails.len());
         ctx.insert("has_trails", &!trails.is_empty());
+        set_page_meta(
+            &mut ctx,
+            Some("徒步轨迹"),
+            Some("徒步路线记录：里程、爬升与轨迹地图。"),
+        );
         Ok::<_, AppError>(ctx)
     }
     .await;
@@ -1340,6 +1502,8 @@ async fn trail_page(
             tera::Value::safe_string(&crate::services::trails::coords_json(&coords)),
         );
         ctx.insert("trail", &trail_detail_value(&trail));
+        let trail_desc = trail.description.trim().to_string();
+        set_page_meta(&mut ctx, Some(&trail.name), Some(&trail_desc));
         Ok::<_, AppError>(ctx)
     }
     .await;
@@ -1871,14 +2035,10 @@ pub fn share_context(
     })
 }
 
-/// 文章链接：独立页走 `/page/`，普通文章走 `/post/{uuid}`；`base` 为部署子路径前缀。
+/// 文章链接：取 canonical 路径（文章 `/post/{slug}`、独立页 `/page/{slug}`）；
+/// `base` 为部署子路径前缀。
 fn post_url(base: &str, p: &Post) -> String {
-    let path = if p.post_type == PostType::Page {
-        format!("/page/{}", p.slug)
-    } else {
-        format!("/post/{}", p.uuid)
-    };
-    format!("{base}{path}")
+    format!("{base}{}", posts::public_post_path(p))
 }
 
 /// 发布日历单日条目：(日期, 动态数, [(类型, 标题)])。

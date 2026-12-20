@@ -45,11 +45,43 @@ pub struct SourceStat {
 }
 
 /// 跳转来源分类：按 referer 域名识别平台。key 存库（`classify_referer` 返回值），
+/// AI 助手引荐来源：命中返回 `ai_*` 来源 key（后台按 `ai_` 前缀汇总成「AI 来源」）。
+/// 按 host 精确匹配域名或其子域，避免 substring 误伤（如 `meta.ai` 撞上别的域名）。
+fn ai_referer_source(host: &str) -> Option<&'static str> {
+    const AI_HOSTS: &[(&str, &[&str])] = &[
+        ("ai_chatgpt", &["chatgpt.com", "chat.openai.com"]),
+        ("ai_perplexity", &["perplexity.ai"]),
+        ("ai_claude", &["claude.ai"]),
+        ("ai_copilot", &["copilot.microsoft.com", "copilot.cloud.microsoft"]),
+        ("ai_gemini", &["gemini.google.com"]),
+        ("ai_deepseek", &["chat.deepseek.com", "deepseek.com"]),
+        ("ai_doubao", &["doubao.com"]),
+        ("ai_kimi", &["kimi.moonshot.cn", "kimi.com"]),
+        ("ai_yuanbao", &["yuanbao.tencent.com"]),
+        ("ai_qwen", &["chat.qwen.ai", "tongyi.aliyun.com"]),
+        ("ai_grok", &["grok.com"]),
+        ("ai_meta", &["meta.ai"]),
+        ("ai_mistral", &["chat.mistral.ai"]),
+        ("ai_poe", &["poe.com"]),
+    ];
+    AI_HOSTS.iter().find_map(|(key, hosts)| {
+        hosts
+            .iter()
+            .any(|h| host == *h || host.ends_with(&format!(".{h}")))
+            .then_some(*key)
+    })
+}
+
 /// 中文名映射见 `admin::stats::source_view`；无 referer 记直接访问，未知域名归其他。
 pub fn classify_referer(referer: &str) -> &'static str {
     let r = referer.to_ascii_lowercase();
     if r.is_empty() {
         return "direct";
+    }
+    // AI 助手引荐先判：gemini.google.com 也含 `google.`，不能被后面的 Google 搜索抢走
+    let host = crate::services::referer::parse(referer).domain;
+    if let Some(ai) = ai_referer_source(&host) {
+        return ai;
     }
     if r.contains("mp.weixin.qq.com") || r.contains("weixin") {
         return "wechat";

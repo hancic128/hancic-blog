@@ -60,6 +60,15 @@ async fn create_post(
     .uuid
 }
 
+/// 取文章的 canonical slug（订阅源条目链接用 slug 地址，不再是 uuid）。
+async fn slug_of(pool: &db::Db, uuid: &str) -> String {
+    posts::get_post_by_uuid(pool, uuid)
+        .await
+        .unwrap()
+        .unwrap()
+        .slug
+}
+
 fn content_type(headers: &HeaderMap) -> String {
     headers
         .get(header::CONTENT_TYPE)
@@ -108,10 +117,11 @@ async fn rss_and_atom_feeds_render_absolute_links_and_escaped_content() {
         body.contains("<title>订阅测试 &lt;文章&gt; &amp; 符号</title>"),
         "RSS 标题应转义: {body}"
     );
-    // 条目链接为绝对 URL（site_url + /post/{uuid}）
-    assert!(body.contains(&format!("<link>https://example.test/post/{uuid}</link>")));
+    // 条目链接为绝对 URL（site_url + /post/{slug}，canonical 已切到 slug）
+    let slug = slug_of(&pool, &uuid).await;
+    assert!(body.contains(&format!("<link>https://example.test/post/{slug}</link>")));
     assert!(body.contains(&format!(
-        "<guid isPermaLink=\"true\">https://example.test/post/{uuid}</guid>"
+        "<guid isPermaLink=\"true\">https://example.test/post/{slug}</guid>"
     )));
     // 正文以 CDATA 输出渲染后的 HTML
     assert!(body.contains("<content:encoded><![CDATA["));
@@ -131,9 +141,9 @@ async fn rss_and_atom_feeds_render_absolute_links_and_escaped_content() {
     assert!(body.contains("<id>https://example.test/atom.xml</id>"));
     assert!(body.contains("<title>订阅测试 &lt;文章&gt; &amp; 符号</title>"));
     assert!(body.contains(&format!(
-        "<link href=\"https://example.test/post/{uuid}\" rel=\"alternate\" type=\"text/html\"/>"
+        "<link href=\"https://example.test/post/{slug}\" rel=\"alternate\" type=\"text/html\"/>"
     )));
-    assert!(body.contains(&format!("<id>https://example.test/post/{uuid}</id>")));
+    assert!(body.contains(&format!("<id>https://example.test/post/{slug}</id>")));
     assert!(body.contains("<published>"));
     assert!(body.contains("<updated>"));
     assert!(body.contains("<summary type=\"html\">"));
@@ -233,8 +243,10 @@ async fn feeds_are_scoped_and_only_include_published_posts() {
             "<atom:link href=\"https://example.test/category/tech/feed.xml\" rel=\"self\""
         )
     );
-    assert!(body.contains(&format!("https://example.test/post/{tech_uuid}")));
-    assert!(!body.contains(&format!("https://example.test/post/{outdoor_uuid}")));
+    let tech_slug = slug_of(&pool, &tech_uuid).await;
+    let outdoor_slug = slug_of(&pool, &outdoor_uuid).await;
+    assert!(body.contains(&format!("https://example.test/post/{tech_slug}")));
+    assert!(!body.contains(&format!("https://example.test/post/{outdoor_slug}")));
 
     // 分类 Atom 同样过滤
     let (status, _, body) = get(&app, "/category/tech/atom.xml").await;
@@ -410,9 +422,10 @@ async fn feed_links_respect_base_path() {
     .await;
     let app = hancic::app(cfg).await.unwrap();
 
+    let slug = slug_of(&pool, &uuid).await;
     let (status, _, body) = get(&app, "/feed.xml").await;
     assert_eq!(status, StatusCode::OK);
-    assert!(body.contains(&format!("https://example.test/blog/post/{uuid}")));
+    assert!(body.contains(&format!("https://example.test/blog/post/{slug}")));
     assert!(body.contains("<atom:link href=\"https://example.test/blog/feed.xml\" rel=\"self\""));
     assert!(body.contains("<link>https://example.test/blog/</link>"));
 

@@ -3,7 +3,7 @@
 //! 总开关：`settings.rss_enabled`（后台「站点设置 → 订阅」，默认 `"1"` 开启）。
 //! 关闭时所有订阅源一律 404，主题也不渲染订阅入口。
 //! 每个订阅源取最近 [`FEED_LIMIT`] 篇已发布普通文章（不含独立页与草稿）；
-//! 文章链接与 canonical / 评论线程一致（`{site_url}{base_path}/post/{uuid}`）。
+//! 文章链接与 canonical 一致（`{site_url}{base_path}/post/{slug}`）。
 
 use crate::AppState;
 use crate::db::Db;
@@ -234,7 +234,7 @@ async fn build_target(state: &AppState, scope: &Scope) -> AppResult<Option<Targe
 // ---------- XML 生成 ----------
 
 fn item_url(target: &Target, p: &Post) -> String {
-    format!("{}/post/{}", target.public_base, p.uuid)
+    format!("{}{}", target.public_base, posts::public_post_path(p))
 }
 
 fn item_published(p: &Post) -> DateTime<Utc> {
@@ -388,7 +388,7 @@ fn render_atom(target: &Target, items: &[Post]) -> String {
 }
 
 /// XML 文本转义（文本节点与属性值通用）；丢弃 XML 1.0 不允许的控制字符。
-fn xml_escape(s: &str) -> String {
+pub(crate) fn xml_escape(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
     for c in s.chars() {
         match c {

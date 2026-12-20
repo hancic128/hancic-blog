@@ -10,6 +10,29 @@
   （`themes/modern/static/brand/avatar.png`，48px 圆角方，随主题静态资源公网可达）。
   阿里云 DirectMail 的 HTML 正文由程序拼入；腾讯云 SES 模板（245492 / 245493 / 245494）
   内写死同一固定地址。
+- **SEO 三件套（动态生成）**：
+  - `/robots.txt`：屏蔽 `/admin`、`/api/`、`/search`、`/subscribe/`，显式放行
+    GPTBot / OAI-SearchBot / ClaudeBot / PerplexityBot 等 AI 搜索与抓取器，并给出 Sitemap 绝对地址。
+  - `/sitemap.xml`：已发布文章（canonical 的 slug 地址）、独立页、分类、专栏、标签、轨迹与入口页，
+    带 `lastmod`（取 `updated_at` 与发布时间较晚者）。
+  - `/llms.txt`（llmstxt.org 约定）：给大模型的站点索引，列出专栏 / 分类 / 文章 / 页面及摘要与订阅源地址。
+- **JSON-LD 结构化数据**：文章页 `BlogPosting`（标题、摘要、canonical URL、作者、发布 / 修改时间、
+  字数、分类、标签、分享图）、独立页 `WebPage`、首页 `WebSite`；输出到 `<head>` 时转义 `<` 防注入。
+- **每页独立的 `<title>` 与 meta description**：四个内置主题统一消费 `page_title` / `page_description`；
+  文章 / 独立页 / 分类 / 专栏 / 标签 / 归档 / 说说 / 订阅 / 搜索等页面各有自己的标题与描述，
+  搜索页输出 `noindex, follow`。
+- **AI 引用统计**：访问分析页新增「AI 助手引荐访问」（ChatGPT / Perplexity / Claude / Gemini /
+  DeepSeek / 豆包 / Kimi / 腾讯元宝 / 通义千问 / Copilot 等来源）与「AI 爬虫抓取」
+  （GPTBot / ClaudeBot / PerplexityBot 等 UA 命中）两张统计卡，REST API 返回
+  `ai_referral_views` / `ai_crawler_views`。
+
+### 变更
+
+- **文章 canonical 改为可读的 slug 地址**（`/post/{slug}`，独立页 `/page/{slug}`，关于页 `/about`）；
+  旧 `/post/{uuid}` 地址 308 永久重定向到 slug（`Location` 做百分号编码）。
+- **评论线程 URL 仍固定为历史 UUID 地址**：`comment_thread_url` 经 `remark_config.url` 注入，
+  已存评论不因 canonical 改变而丢失。
+- **订阅源（RSS / Atom）条目链接与 canonical 对齐**为 slug 地址。
 
 ## [1.5.0] - 2026-12-20
 
