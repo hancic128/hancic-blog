@@ -12,8 +12,8 @@
 - **阅读体验**：全文搜索（FTS5）、日历热力图、亮暗主题、移动端响应式
 - **后台**：仪表盘与访问分析、分类/专栏/主题管理、站点设置、订阅管理、备份恢复、Halo 数据迁移
 - **开放**：REST API + MCP Server，可被 AI 工具直接调用
-- **评论**：可接 remark42，文章显示评论数，后台「评论审核」集中处理待审/已发布评论
-- **订阅**：RSS / Atom 订阅源（全站 / 分类 / 专栏）+ 邮件订阅（阿里云 DirectMail / 腾讯云 SES），后台「订阅管理」统一配置
+- **评论**：可接 remark42，文章显示评论数，后台「评论」页集中处理开关与待审/已发布评论
+- **订阅**：RSS / Atom 订阅源（全站 / 分类 / 专栏 / 标签）+ 邮件订阅（阿里云 DirectMail / 腾讯云 SES），后台「订阅」页统一配置
 
 [![Deploy](https://github.com/hancic128/hancic-blog/actions/workflows/deploy.yml/badge.svg)](https://github.com/hancic128/hancic-blog/actions/workflows/deploy.yml)
 
@@ -37,7 +37,7 @@ hancic（寒蝉）用 Rust 编写，以 SQLite 为存储，后端一次编译为
 - **后台管理**（`/admin`）：
   - 仪表盘与阅读统计（含 IP 地域分布；阅读/点赞/评论趋势，按阅读/点赞/评论排行）
   - 访问分析（独立访客 / 设备构成 / 来源明细 / 搜索关键词 / 时段热力 / 站内互链 / 单篇下钻 / 实时访问流）
-  - **评论审核**（`/admin/comments`）：接入 remark42 的待审/已发布评论，批准 / 删除；文章排行、来源下钻等链接直接打开博客阅读页
+  - **评论**（`/admin/comments`）：文章评论总开关 + remark42 待审/已发布评论审核（批准 / 删除）；文章排行、来源下钻等链接直接打开博客阅读页
   - **订阅管理**（`/admin/subscriptions`）：RSS / Atom 总开关、邮件订阅总开关、阿里云 / 腾讯云推送配置与测试发送、订阅者与发送记录
   - 文章/说说/附件库管理
   - 分类标签、专栏管理（拖拽式编排文章）
@@ -133,10 +133,10 @@ docker compose build && docker compose up -d
 ### 💬 评论系统（可选，remark42）
 
 评论引擎不在本二进制内；博客可以与同域子路径部署的 [remark42](https://remark42.com/) 配合使用（`/comments/`）。
-后台「站点设置 → 评论」打开「文章评论」总开关（`settings.comments_enabled`，默认关闭，可用 `/api/settings` 写）后，
+后台侧栏 **「评论」**（`/admin/comments`）页打开「文章评论」总开关（`settings.comments_enabled`，默认关闭，可用 `/api/settings` 写）后，
 全部内置主题的文章详情页都会嵌入评论框（宿主由 `SITE_URL` 派生 `{origin}/comments`，site id 取 `COMMENTS_SITE_ID`），
 文章列表 / 搜索 / 专栏 / 详情同时显示评论数；关闭时不渲染评论区、也不请求 remark42。
-审核统一在后台侧栏 **「评论审核」**（`/admin/comments`）进行。
+该页同时提供 remark42 评论审核（待审 / 已发布，批准 / 删除）。
 
 相关环境变量（生产由部署侧注入，`config.toml` 同名小写字段可作兜底；环境变量非空时覆盖）：
 
@@ -148,7 +148,7 @@ docker compose build && docker compose up -d
 | `COMMENTS_ADMIN_PASSWD` | remark42 的 `ADMIN_PASSWD`，**仅服务端调用管理 API 用**；不要写进仓库或镜像，浏览器不会拿到它 |
 | `COMMENTS_SYNC_INTERVAL_SECS` | 评论本地索引的后台同步间隔（秒），默认 `300`；`0` 关闭同步 |
 
-评论数只统计已批准评论（与 remark42 公共计数接口同口径）；待审评论只在后台「评论审核」页可见。
+评论数只统计已批准评论（与 remark42 公共计数接口同口径）；待审评论只在后台「评论」页的审核区可见。
 未配置 `COMMENTS_*` 时，文章列表评论数显示为 0，后台审核页显示配置提示，博客其它功能不受影响。
 评论组件会跟随博客当前亮暗模式并同步主题配色（`REMARK42.changeTheme`）。
 

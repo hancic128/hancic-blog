@@ -107,28 +107,6 @@
   </form>
 </section>
 
-  <section class="panel-section">
-  <h2>评论</h2>
-  <p class="muted">文章评论总开关：开启后所有主题的文章详情页显示评论区，文章列表 / 详情显示评论数。评论系统（remark42）需先在部署环境配置 COMMENTS_* 环境变量。</p>
-  <form method="post" action="{{ base_path }}/admin/settings/save">
-    <input type="hidden" name="csrf" value="{{ csrf }}">
-    <div class="field-row">
-      <div class="field field-inline field-cs-auto">
-        <label for="comments-enabled">文章评论</label>
-        <div class="cs" data-select="#comments-enabled">
-          <button class="cs-btn" type="button" aria-label="文章评论开关" aria-haspopup="listbox" aria-expanded="false"></button>
-          <select id="comments-enabled" name="comments_enabled" class="cs-hidden">
-            <option value="1"{% if form.comments_enabled == "1" %} selected{% endif %}>启用</option>
-            <option value="0"{% if form.comments_enabled != "1" %} selected{% endif %}>禁用</option>
-          </select>
-        </div>
-      </div>
-    </div>
-    <div class="form-actions">
-      <button class="btn btn-primary" type="submit">保存设置</button>
-    </div>
-  </form>
-</section>
 
 </div>
 {% endblock %}

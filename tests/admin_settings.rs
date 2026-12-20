@@ -525,7 +525,7 @@ async fn change_password_invalidates_existing_sessions() {
     assert!(location.contains("/admin/login"), "应跳登录页: {location}");
 }
 
-/// 评论总开关：后台「站点设置 → 评论」独立表单可保存，非法值被拒。
+/// 评论总开关：后台「评论」页（/admin/comments）的开关可保存，非法值被拒。
 #[tokio::test]
 async fn comments_toggle_saves_and_validates() {
     let cfg = test_config("admin-settings-comments");
@@ -546,7 +546,8 @@ async fn comments_toggle_saves_and_validates() {
         Some("0")
     );
 
-    let html = client
+    // 站点设置页不再有评论开关
+    let settings_html = client
         .get(format!("{base}/admin/settings"))
         .send()
         .await
@@ -555,19 +556,34 @@ async fn comments_toggle_saves_and_validates() {
         .await
         .unwrap();
     assert!(
-        html.contains("name=\"comments_enabled\""),
-        "设置页应有评论总开关: {html}"
+        !settings_html.contains("name=\"comments_enabled\""),
+        "站点设置页不应再有评论开关: {settings_html}"
     );
+
+    // 评论页有开关
+    let html = client
+        .get(format!("{base}/admin/comments"))
+        .send()
+        .await
+        .unwrap()
+        .text()
+        .await
+        .unwrap();
+    assert!(
+        html.contains("name=\"comments_enabled\""),
+        "评论页应有评论总开关: {html}"
+    );
+    assert!(html.contains("文章评论"), "评论页应有文章评论标题: {html}");
     let csrf = extract_csrf(&html);
 
     // 只提交评论开关（独立表单），其余设置保持不变
     let res = client
-        .post(format!("{base}/admin/settings/save"))
+        .post(format!("{base}/admin/comments/toggle"))
         .form(&[("comments_enabled", "1"), ("csrf", csrf.as_str())])
         .send()
         .await
         .unwrap();
-    assert_eq!(res.status(), 302, "保存成功应 302 回设置页");
+    assert_eq!(res.status(), 302, "保存成功应 302 回评论页");
     assert_eq!(
         settings::get(&pool, "comments_enabled")
             .await
@@ -581,31 +597,26 @@ async fn comments_toggle_saves_and_validates() {
         "独立表单不应改动其它设置"
     );
 
-    // 非法值 → 200 错误回显且不落库
+    // 非法值 → 仍按 0 处理（未勾选 = 关闭）
     let res = client
-        .post(format!("{base}/admin/settings/save"))
+        .post(format!("{base}/admin/comments/toggle"))
         .form(&[("comments_enabled", "2"), ("csrf", csrf.as_str())])
         .send()
         .await
         .unwrap();
-    assert_eq!(res.status(), 200, "非法开关值应校验失败");
-    let html = res.text().await.unwrap();
-    assert!(
-        html.contains("评论开关不合法"),
-        "应提示评论开关不合法: {html}"
-    );
+    assert_eq!(res.status(), 302, "非法值按关闭处理");
     assert_eq!(
         settings::get(&pool, "comments_enabled")
             .await
             .unwrap()
             .as_deref(),
-        Some("1"),
-        "非法提交不应落库"
+        Some("0"),
+        "非 1 的值一律视为关闭"
     );
 
     // 关闭
     let res = client
-        .post(format!("{base}/admin/settings/save"))
+        .post(format!("{base}/admin/comments/toggle"))
         .form(&[("comments_enabled", "0"), ("csrf", csrf.as_str())])
         .send()
         .await
@@ -617,5 +628,40 @@ async fn comments_toggle_saves_and_validates() {
             .unwrap()
             .as_deref(),
         Some("0")
+    );
+}
+
+/// 评论开关迁移后：站点设置保存接口（后台表单 / PATCH API）不再接受 comments_enabled。
+#[tokio::test]
+async fn settings_save_no_longer_handles_comments_toggle() {
+    let cfg = test_config("admin-settings-comments-moved");
+    let pool = db::init(&cfg.data_dir).await.unwrap();
+    hancic::auth::set_password(&pool, common::TEST_PASSWORD)
+        .await
+        .unwrap();
+    let (addr, client) = start_server_with_cfg(cfg).await;
+    let base = format!("http://{addr}");
+    assert!(login_admin(&client, &addr).await);
+    // 当前开关为默认 0
+    let html = client
+        .get(format!("{base}/admin/settings"))
+        .send()
+        .await
+        .unwrap()
+        .text()
+        .await
+        .unwrap();
+    let csrf = extract_csrf(&html);
+    let res = client
+        .post(format!("{base}/admin/settings/save"))
+        .form(&[("comments_enabled", "1"), ("csrf", csrf.as_str())])
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(res.status(), 302, "设置页表单仍可正常保存（忽略评论键）");
+    assert_eq!(
+        settings::get(&pool, "comments_enabled").await.unwrap().as_deref(),
+        Some("0"),
+        "站点设置保存不应再改 comments_enabled"
     );
 }

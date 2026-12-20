@@ -108,6 +108,7 @@ pub fn router() -> Router<AppState> {
         .route("/comments", get(comments::page))
         .route("/comments/approve", post(comments::approve))
         .route("/comments/delete", post(comments::delete))
+        .route("/comments/toggle", post(comments::toggle))
         .route("/subscriptions", get(subscriptions::page))
         .route(
             "/subscriptions/settings",
@@ -327,12 +328,12 @@ fn admin_nav(path: &str) -> Vec<NavItem> {
         ("/admin/analytics", "访问分析", "dashboard"),
         ("/admin/posts", "文章", "content"),
         ("/admin/moments", "说说", "content"),
-        ("/admin/comments", "评论审核", "content"),
-        ("/admin/subscriptions", "订阅管理", "content"),
-        ("/admin/attachments", "附件库", "content"),
-        ("/admin/taxonomy", "分类标签", "content"),
-        ("/admin/columns", "专栏管理", "content"),
-        ("/admin/trails", "徒步轨迹", "content"),
+        ("/admin/comments", "评论", "content"),
+        ("/admin/subscriptions", "订阅", "content"),
+        ("/admin/attachments", "附件", "content"),
+        ("/admin/taxonomy", "分类", "content"),
+        ("/admin/columns", "专栏", "content"),
+        ("/admin/trails", "轨迹", "content"),
         ("/admin/settings", "站点设置", "system"),
         ("/admin/themes", "主题管理", "system"),
         ("/admin/tokens", "API Token", "system"),
@@ -809,12 +810,18 @@ mod tests {
         assert_eq!(nav("/admin/stats"), Vec::<&str>::new()); // 统计已合并进仪表盘，无独立菜单
         // 前导相似路径不误伤
         assert_eq!(nav("/admin/setup"), Vec::<&str>::new());
-        // 评论审核页（侧栏新入口）
-        assert_eq!(nav("/admin/comments"), vec!["评论审核"]);
-        assert_eq!(nav("/admin/comments/approve"), vec!["评论审核"]);
-        // 订阅管理（独立菜单）
-        assert_eq!(nav("/admin/subscriptions"), vec!["订阅管理"]);
-        assert_eq!(nav("/admin/subscriptions/settings"), vec!["订阅管理"]);
+        // 评论页（侧栏入口，含评论开关与审核）
+        assert_eq!(nav("/admin/comments"), vec!["评论"]);
+        assert_eq!(nav("/admin/comments/approve"), vec!["评论"]);
+        // 侧栏内容分组短标签（统一 2 字，不出现「管理」）
+        assert_eq!(nav("/admin/posts"), vec!["文章"]);
+        assert_eq!(nav("/admin/moments"), vec!["说说"]);
+        assert_eq!(nav("/admin/subscriptions"), vec!["订阅"]);
+        assert_eq!(nav("/admin/subscriptions/settings"), vec!["订阅"]);
+        assert_eq!(nav("/admin/attachments"), vec!["附件"]);
+        assert_eq!(nav("/admin/taxonomy"), vec!["分类"]);
+        assert_eq!(nav("/admin/columns"), vec!["专栏"]);
+        assert_eq!(nav("/admin/trails"), vec!["轨迹"]);
         // 根路径无菜单项
         assert_eq!(nav("/"), Vec::<&str>::new());
         assert_eq!(nav("/post/x"), Vec::<&str>::new());
