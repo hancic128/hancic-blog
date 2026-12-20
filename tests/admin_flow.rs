@@ -48,6 +48,10 @@ async fn dashboard_requires_login_and_shows_counts() {
         login_html.contains(r#"<link rel="icon" type="image/x-icon" href="/static/favicon.ico">"#),
         "登录页应链接与博客页一致的 favicon"
     );
+    assert!(
+        login_html.contains(r#"viewBox="110 23 292 426""#),
+        "登录页 logo 应使用最新的品牌标志「蝉形 H」"
+    );
 
     // 登录后访问 → 200，含仪表盘标记、CSRF meta、布局导航与趋势数据
     assert!(login_admin(&client, &addr).await);

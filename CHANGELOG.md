@@ -39,6 +39,7 @@
   `sessionStorage`（`front-nav-loading-at`）续接并补足 400ms 最短可见时长。
 - **所有内置主题都接入评论系统**：新增 `all_builtin_themes_support_comments` 测试逐一校验四个主题的详情页评论组件
   与列表页评论数，主题指南补充评论接入契约。
+- **管理后台登录页 logo 换为品牌标志「蝉形 H」**：原铅笔图标替换为与 `modern` 主题页头同款的内联品牌标志（`currentColor`、圆洞 mask 镂空）。
 - **管理后台 favicon 与博客页一致**：后台布局、登录页、初始化页统一输出品牌 favicon（`/static/favicon.ico` /
   `favicon.svg` / 32px / 16px PNG，取自博客 modern 主题品牌资产）。
 - **站点 Logo 展示形状**：`modern` 主题 `.site-logo` 由圆形改为 8px 圆角方，与方形图标资产一致。
