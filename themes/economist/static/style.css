@@ -1607,3 +1607,21 @@ body.reading-mode .post-adjacent { display: none; }
   a { color: #000; text-decoration-color: #000; }
   .md-body a[href^="http"]::after { content: " (" attr(href) ")"; font-size: 9pt; color: #555; }
 }
+
+/* ---------- 订阅页（/subscribe）与页脚订阅入口 ---------- */
+.subscribe-page .subscribe-intro { color: var(--ink-2); max-inline-size: var(--measure); }
+.subscribe-heading { margin: 26px 0 4px; font-family: var(--sans); font-size: .95rem; font-weight: 700; letter-spacing: .02em; }
+.subscribe-page .subscribe-list { list-style: none; margin: 0; padding: 0; }
+.subscribe-page .subscribe-list li { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: .3rem .9rem; padding: .45rem 0; border-bottom: 1px solid var(--rule-2); font-family: var(--sans); font-size: .9rem; }
+.subscribe-links { white-space: nowrap; color: var(--ink-3); font-size: .8rem; }
+.subscribe-links a { color: var(--red-ink); }
+
+.subscribe-notice { margin: 16px 0; padding: 10px 14px; border: 1px solid var(--rule-2); font-family: var(--sans); font-size: .88rem; }
+.subscribe-notice-ok { border-color: var(--red-ink); color: var(--red-ink); }
+.subscribe-notice-error { border-color: #b3261e; color: #b3261e; }
+.subscribe-form { display: flex; flex-direction: column; gap: 12px; max-inline-size: var(--measure); margin: 16px 0 0; font-family: var(--sans); }
+.subscribe-field { display: flex; flex-direction: column; gap: 4px; font-size: .85rem; color: var(--ink-2); }
+.subscribe-field input, .subscribe-field select { font: inherit; padding: 8px 10px; border: 1px solid var(--rule-2); background: transparent; color: inherit; }
+.subscribe-agree { display: flex; align-items: center; gap: 6px; font-size: .8rem; color: var(--ink-2); }
+.subscribe-submit { align-self: flex-start; font: inherit; padding: 8px 20px; border: 1px solid var(--red-ink); background: var(--red-ink); color: #fff; cursor: pointer; }
+.subscribe-submit:hover { opacity: .9; }

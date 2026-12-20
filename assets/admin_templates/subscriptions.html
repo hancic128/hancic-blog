@@ -1,0 +1,184 @@
+{% extends "layout.html" %}
+{% block title %}订阅管理{% endblock %}
+{% block content %}
+<h1>订阅管理</h1>
+
+{% if msg %}
+<p class="tip">{{ msg }}</p>
+{% endif %}
+{% if err %}
+<p class="error">{{ err }}</p>
+{% endif %}
+
+<div class="panel">
+  <section class="panel-section">
+    <h2>订阅开关</h2>
+    <p class="muted">文章订阅（RSS / Atom）：开启后所有主题提供订阅入口与订阅源（/feed.xml、/atom.xml），并支持全站 / 分类 / 专栏 / 标签订阅与订阅总览页（/subscribe）。邮件订阅：读者留邮箱、双重确认后，文章发布时自动发送通知邮件；需先配置下方推送服务。</p>
+    <form method="post" action="{{ base_path }}/admin/subscriptions/settings">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <div class="field-row">
+        <div class="field field-inline field-cs-auto">
+          <label for="rss-enabled">文章订阅（RSS / Atom）</label>
+          <div class="cs" data-select="#rss-enabled">
+            <button class="cs-btn" type="button" aria-label="文章订阅开关" aria-haspopup="listbox" aria-expanded="false"></button>
+            <select id="rss-enabled" name="rss_enabled" class="cs-hidden">
+              <option value="1"{% if form.rss_enabled == "1" %} selected{% endif %}>启用</option>
+              <option value="0"{% if form.rss_enabled != "1" %} selected{% endif %}>禁用</option>
+            </select>
+          </div>
+        </div>
+        <div class="field field-inline field-cs-auto">
+          <label for="email-sub-enabled">邮件订阅</label>
+          <div class="cs" data-select="#email-sub-enabled">
+            <button class="cs-btn" type="button" aria-label="邮件订阅开关" aria-haspopup="listbox" aria-expanded="false"></button>
+            <select id="email-sub-enabled" name="email_sub_enabled" class="cs-hidden">
+              <option value="1"{% if form.email_sub_enabled == "1" %} selected{% endif %}>启用</option>
+              <option value="0"{% if form.email_sub_enabled != "1" %} selected{% endif %}>禁用</option>
+            </select>
+          </div>
+        </div>
+      </div>
+      <div class="form-actions">
+        <button class="btn btn-primary" type="submit">保存开关</button>
+      </div>
+    </form>
+  </section>
+
+  <section class="panel-section">
+    <h2>邮件推送服务</h2>
+    <p class="muted">支持阿里云邮件推送（DirectMail）与腾讯云邮件推送（SES）。发件人地址需在对应服务商完成域名 / 地址验证；密钥仅保存在服务端，不会回显。</p>
+    <form method="post" action="{{ base_path }}/admin/subscriptions/settings">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <div class="field">
+        <label for="email-provider">服务商</label>
+        <div class="cs" data-select="#email-provider">
+          <button class="cs-btn" type="button" aria-label="邮件推送服务商" aria-haspopup="listbox" aria-expanded="false"></button>
+          <select id="email-provider" name="email_provider" class="cs-hidden">
+            {% for p in providers %}
+            <option value="{{ p.value }}"{% if form.email_provider == p.value %} selected{% endif %}>{{ p.label }}</option>
+            {% endfor %}
+          </select>
+        </div>
+      </div>
+      <div class="field">
+        <label for="email-access-key-id">AccessKey ID</label>
+        <input id="email-access-key-id" name="email_access_key_id" value="{{ form.email_access_key_id }}" placeholder="阿里云 AccessKey ID / 腾讯云 SecretId" autocomplete="off">
+      </div>
+      <div class="field">
+        <label for="email-access-key-secret">AccessKey Secret</label>
+        <input id="email-access-key-secret" name="email_access_key_secret" type="password" value="" placeholder="{% if secret_set %}已设置，留空保持不变{% else %}阿里云 AccessKey Secret / 腾讯云 SecretKey{% endif %}" autocomplete="new-password">
+        <p class="muted">只写不回显：留空表示保持已保存的密钥不变</p>
+      </div>
+      <div class="field-row">
+        <div class="field field-inline">
+          <label for="email-from">发件人邮箱</label>
+          <input id="email-from" name="email_from" type="email" value="{{ form.email_from }}" placeholder="noreply@example.com" maxlength="120">
+        </div>
+        <div class="field field-inline">
+          <label for="email-from-name">发件人名称</label>
+          <input id="email-from-name" name="email_from_name" value="{{ form.email_from_name }}" placeholder="如：我的博客" maxlength="60">
+        </div>
+      </div>
+      <div class="field-row">
+        <div class="field field-inline">
+          <label for="email-region">地域（Region）</label>
+          <input id="email-region" name="email_region" value="{{ form.email_region }}" placeholder="留空用默认（阿里云 cn-hangzhou / 腾讯云 ap-guangzhou）" maxlength="60">
+        </div>
+        <div class="field field-inline">
+          <label for="email-daily-limit">每日发送上限</label>
+          <input id="email-daily-limit" name="email_daily_limit" type="number" min="1" max="1000000" value="{{ form.email_daily_limit }}" placeholder="{{ default_daily_limit }}">
+        </div>
+      </div>
+      <div class="field">
+        <label for="email-endpoint">接口地址（高级，可选）</label>
+        <input id="email-endpoint" name="email_endpoint" value="{{ form.email_endpoint }}" placeholder="留空用默认（阿里云 https://dm.aliyuncs.com/ / 腾讯云 https://ses.tencentcloudapi.com/）" maxlength="200">
+        <p class="muted">一般无需填写；仅用于代理 / 私有网关场景</p>
+      </div>
+      <div class="form-actions">
+        <button class="btn btn-primary" type="submit">保存推送配置</button>
+      </div>
+    </form>
+  </section>
+
+  <section class="panel-section">
+    <h2>发送测试邮件</h2>
+    <p class="muted">使用已保存的推送配置发送一封测试邮件，验证服务配置是否可用。</p>
+    <form method="post" action="{{ base_path }}/admin/subscriptions/test">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <div class="field-row">
+        <div class="field field-inline">
+          <label for="test-to">收件邮箱</label>
+          <input id="test-to" name="to" type="email" placeholder="you@example.com" required maxlength="254">
+        </div>
+      </div>
+      <div class="form-actions">
+        <button class="btn" type="submit">发送测试邮件</button>
+      </div>
+    </form>
+  </section>
+</div>
+
+<div class="panel">
+  <section class="panel-section">
+    <h2>订阅者</h2>
+    <p class="muted">已确认 {{ stats.active }} · 待确认 {{ stats.pending }} · 已退订 {{ stats.unsubscribed }} · 今日已发送 {{ stats.sent_today }}</p>
+    {% if subscribers %}
+    <table class="data-table data-sortable">
+      <thead>
+        <tr><th>邮箱</th><th>订阅范围</th><th>状态</th><th>创建时间</th><th>确认时间</th><th>退订时间</th><th class="col-ops">操作</th></tr>
+      </thead>
+      <tbody>
+        {% for s in subscribers %}
+        <tr>
+          <td>{{ s.email }}</td>
+          <td>{{ s.scope_label }}</td>
+          <td>
+            {% if s.status == "active" %}<span class="badge badge-published">已确认</span>
+            {% elif s.status == "pending" %}<span class="badge badge-draft">待确认</span>
+            {% else %}<span class="badge badge-draft">已退订</span>{% endif %}
+          </td>
+          <td>{{ s.created_at }}</td>
+          <td>{{ s.confirmed_at or "—" }}</td>
+          <td>{{ s.unsubscribed_at or "—" }}</td>
+          <td class="col-ops">
+            <form class="inline-form" method="post" action="{{ base_path }}/admin/subscriptions/{{ s.id }}/delete" data-confirm="确认删除该订阅者？删除后其历史发送记录仍保留，但不会再收到邮件。">
+              <input type="hidden" name="csrf" value="{{ csrf }}">
+              <button class="btn btn-danger btn-sm" type="submit">删除</button>
+            </form>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+    <p class="empty">暂无订阅者。开启邮件订阅并配置推送服务后，读者可在前台 /subscribe 页订阅。</p>
+    {% endif %}
+  </section>
+</div>
+
+<div class="panel">
+  <section class="panel-section">
+    <h2>发送记录</h2>
+    {% if deliveries %}
+    <table class="data-table data-sortable">
+      <thead>
+        <tr><th>时间</th><th>收件人</th><th>文章</th><th>状态</th><th>错误信息</th></tr>
+      </thead>
+      <tbody>
+        {% for d in deliveries %}
+        <tr>
+          <td>{{ d.created_at }}</td>
+          <td>{{ d.email }}</td>
+          <td>{{ d.post_title }}</td>
+          <td>{% if d.status == "sent" %}<span class="badge badge-published">成功</span>{% else %}<span class="badge badge-draft">失败</span>{% endif %}</td>
+          <td>{{ d.error or "—" }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+    <p class="empty">暂无发送记录。</p>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}

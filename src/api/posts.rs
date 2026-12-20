@@ -15,7 +15,7 @@ use crate::AppState;
 use crate::api;
 use crate::error::AppError;
 use crate::models::{PostStatus, PostType};
-use crate::services::{posts as service, taxonomy};
+use crate::services::{posts as service, subscriptions, taxonomy};
 use axum::Json;
 use axum::extract::rejection::JsonRejection;
 use axum::extract::{Path, Query, State};
@@ -35,6 +35,13 @@ pub async fn create(
     let body = api::valid_json(body)?;
     let input = parse_new_post(&state, &body).await?;
     let post = service::create_post(&state.db, input).await?;
+    if post.status == PostStatus::Published && post.post_type == PostType::Post {
+        subscriptions::spawn_notify_post_published(
+            state.db.clone(),
+            state.config.clone(),
+            post.clone(),
+        );
+    }
     Ok((StatusCode::CREATED, Json(json!({ "data": post }))))
 }
 
@@ -105,7 +112,18 @@ pub async fn update(
     api::require_admin_or_token(&state, &session, &headers).await?;
     let body = api::valid_json(body)?;
     let input = parse_update_post(&state, &body).await?;
+    let old_status = service::get_post(&state.db, id).await?.map(|p| p.status);
     let post = service::update_post(&state.db, id, input).await?;
+    if post.status == PostStatus::Published
+        && post.post_type == PostType::Post
+        && old_status != Some(PostStatus::Published)
+    {
+        subscriptions::spawn_notify_post_published(
+            state.db.clone(),
+            state.config.clone(),
+            post.clone(),
+        );
+    }
     Ok(Json(json!({ "data": post })))
 }
 

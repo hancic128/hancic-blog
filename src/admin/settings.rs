@@ -19,6 +19,7 @@ use tower_sessions::Session;
 
 /// 设置表单字段（settings 表键名，与前台 `site_context` 读取一致）。
 /// 站点信息 + 页脚/友情链接 + 悬浮联系方式卡片 + 评论开关。
+/// RSS / 邮件订阅开关已移至独立「订阅管理」页（`admin::subscriptions`）。
 const FORM_KEYS: [&str; 11] = [
     "site_name",
     "site_desc",
@@ -199,6 +200,11 @@ pub(crate) fn validate(form: &HashMap<String, String>) -> Vec<String> {
     if let Some(comments_enabled) = form.get("comments_enabled") {
         if !comments_enabled.is_empty() && comments_enabled != "1" && comments_enabled != "0" {
             errors.push("评论开关不合法".into());
+        }
+    }
+    if let Some(rss_enabled) = form.get("rss_enabled") {
+        if !rss_enabled.is_empty() && rss_enabled != "1" && rss_enabled != "0" {
+            errors.push("订阅开关不合法".into());
         }
     }
     if let Some(social_logos) = form.get("social_logos") {

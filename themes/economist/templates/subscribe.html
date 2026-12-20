@@ -1,0 +1,93 @@
+{# 订阅页：邮件订阅（开启时）+ 全站 / 分类 / 专栏 / 标签的 RSS 与 Atom 订阅源（开启时） #}
+{% set_global page_title = "订阅更新" %}
+{% include "partials/header.html" %}
+<div class="layout-two-col">
+  <main class="layout-main">
+    <section class="zone subscribe-page">
+      <div class="zone-head">
+        <h2 class="zone-title">订阅更新</h2>
+      </div>
+
+      {% if notice %}
+      <p class="subscribe-notice subscribe-notice-ok">{{ notice }}</p>
+      {% endif %}
+      {% if error %}
+      <p class="subscribe-notice subscribe-notice-error">{{ error }}</p>
+      {% endif %}
+
+      {% if site.email_sub.enabled %}
+      <h3 class="subscribe-heading">邮件订阅</h3>
+      <p class="subscribe-intro">留下邮箱，有新文章发布时你会收到邮件通知。提交后需点击确认邮件中的链接完成订阅，可随时退订。</p>
+      <form class="subscribe-form" method="post" action="{{ base_path }}/subscribe/email">
+        <label class="subscribe-field">
+          <span>邮箱地址</span>
+          <input type="email" name="email" required maxlength="254" placeholder="you@example.com" value="{{ sub_email }}">
+        </label>
+        <label class="subscribe-field">
+          <span>订阅范围</span>
+          <select name="scope">
+            {% for s in sub_scopes %}
+            <option value="{{ s.value }}"{% if s.value == sub_scope %} selected{% endif %}>{{ s.label }}</option>
+            {% endfor %}
+          </select>
+        </label>
+        <label class="subscribe-agree">
+          <input type="checkbox" name="agree" value="1" required>
+          <span>我同意接收本站的文章更新邮件，并可随时退订</span>
+        </label>
+        <button type="submit" class="subscribe-submit">订阅</button>
+      </form>
+      {% endif %}
+
+      {% if site.feed.enabled %}
+      <h3 class="subscribe-heading">RSS / Atom</h3>
+      <p class="subscribe-intro">用任意 RSS / Atom 阅读器订阅本站更新，无需注册，可随时取消。把下方链接添加到你的阅读器即可。</p>
+
+      <h3 class="subscribe-heading">全部文章</h3>
+      <ul class="subscribe-list">
+        <li>
+          <a href="{{ base_path }}/archives">全部文章</a>
+          <span class="subscribe-links"><a href="{{ feeds.all.rss }}">RSS</a> · <a href="{{ feeds.all.atom }}">Atom</a></span>
+        </li>
+      </ul>
+
+      {% if feeds.categories %}
+      <h3 class="subscribe-heading">分类</h3>
+      <ul class="subscribe-list">
+        {% for c in feeds.categories %}
+        <li>
+          <a href="{{ c.page }}">{{ c.name }}</a>
+          <span class="subscribe-links"><a href="{{ c.rss }}">RSS</a> · <a href="{{ c.atom }}">Atom</a></span>
+        </li>
+        {% endfor %}
+      </ul>
+      {% endif %}
+
+      {% if feeds.columns %}
+      <h3 class="subscribe-heading">专栏</h3>
+      <ul class="subscribe-list">
+        {% for c in feeds.columns %}
+        <li>
+          <a href="{{ c.page }}">{{ c.name }}</a>
+          <span class="subscribe-links"><a href="{{ c.rss }}">RSS</a> · <a href="{{ c.atom }}">Atom</a></span>
+        </li>
+        {% endfor %}
+      </ul>
+      {% endif %}
+
+      {% if feeds.tags %}
+      <h3 class="subscribe-heading">标签</h3>
+      <ul class="subscribe-list">
+        {% for t in feeds.tags %}
+        <li>
+          <a href="{{ t.page }}">{{ t.name }}</a>
+          <span class="subscribe-links"><a href="{{ t.rss }}">RSS</a> · <a href="{{ t.atom }}">Atom</a></span>
+        </li>
+        {% endfor %}
+      </ul>
+      {% endif %}
+      {% endif %}
+    </section>
+  </main>
+</div>
+{% include "partials/footer.html" %}

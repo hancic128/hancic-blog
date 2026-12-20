@@ -129,6 +129,7 @@
     </div>
   </form>
 </section>
+
 </div>
 {% endblock %}
 
@@ -139,7 +140,7 @@ window.__ALL_POSTS__ = {{ all_posts_json | safe }};
 </script>
 {% if saved %}
 <script>
-// 保存成功：重定向回设置页时弹轻提示（3 个表单共用）
+// 保存成功：重定向回设置页时弹轻提示（各表单共用）
 (function () {
   'use strict';
   if (window.hancicToast) window.hancicToast('保存成功');
