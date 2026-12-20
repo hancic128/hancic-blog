@@ -3,7 +3,14 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<link rel="icon" type="image/x-icon" href="{{ base_path }}/theme/{{ site.active_theme }}/static/favicon.ico">
+{# 品牌标识（寒蝉「折翼 H」）：图标资产随主题分发，站点级装饰；切换主题时各主题自带同名资源 #}
+<link rel="icon" type="image/x-icon" href="{{ base_path }}/theme/{{ site.active_theme }}/static/brand/favicon.ico">
+<link rel="icon" type="image/svg+xml" href="{{ base_path }}/theme/{{ site.active_theme }}/static/brand/favicon.svg">
+<link rel="icon" type="image/png" sizes="32x32" href="{{ base_path }}/theme/{{ site.active_theme }}/static/brand/favicon-32.png">
+<link rel="icon" type="image/png" sizes="16x16" href="{{ base_path }}/theme/{{ site.active_theme }}/static/brand/favicon-16.png">
+<link rel="apple-touch-icon" sizes="180x180" href="{{ base_path }}/theme/{{ site.active_theme }}/static/brand/apple-touch-icon.png">
+<link rel="manifest" href="{{ base_path }}/theme/{{ site.active_theme }}/static/brand/site.webmanifest">
+<meta name="theme-color" content="#1C1B1A">
 <title>{% block title %}{{ site.name }}{% endblock title %}</title>
 <meta name="description" content="{{ site.desc }}">
 {% if site.feed.enabled %}
@@ -35,7 +42,22 @@
 <header class="site-header">
   <div class="site-header-inner">
   <a class="site-brand" href="{{ base_path }}/">
-    {% if site.logo %}<img class="site-logo" src="{{ site.logo }}" alt="{{ site.name }} 标志">{% endif %}
+    {% if site.logo %}
+    <img class="site-logo" src="{{ site.logo }}" alt="{{ site.name }} 标志">
+    {% else %}
+    {# 站点未设置 Logo 时回退到品牌标志；这两个标记注释之间的内容是 scripts/brand/build.mjs 生成的，勿手改 #}
+    {# brand:mark:start #}
+    <span class="site-mark" aria-hidden="true">
+      {# 内联路径：currentColor 跟随明暗，var(--accent) 跟随主题强调色 #}
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="116 76 280 352" width="30" height="30">
+        <path d="M116 76 H194 V374 C194 409.1 180.35 428 155 428 C129.65 428 116 409.1 116 374 Z" fill="currentColor"/>
+        <path d="M318 76 H396 V374 C396 409.1 382.35 428 357 428 C331.65 428 318 409.1 318 374 Z" fill="currentColor"/>
+        <path d="M116 220 L256 268 L396 220 V288 L256 336 L116 288 Z" fill="currentColor"/>
+        <path d="M256 268 L277 289 L256 321 L235 289 Z" fill="var(--accent)"/>
+      </svg>
+    </span>
+    {# brand:mark:end #}
+    {% endif %}
     {{ site.name }}
   </a>
   <nav class="site-nav" id="site-nav">

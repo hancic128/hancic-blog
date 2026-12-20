@@ -21,13 +21,14 @@ use tower_sessions::Session;
 /// 站点信息 + 页脚/友情链接 + 悬浮联系方式卡片。
 /// RSS / 邮件订阅开关在独立「订阅」页（`admin::subscriptions`）；
 /// 评论开关已移至「评论」页（`admin::comments`）。
-const FORM_KEYS: [&str; 10] = [
+const FORM_KEYS: [&str; 11] = [
     "site_name",
     "site_desc",
     "site_nav",
     "site_social",
     "social_logos",
     "site_logo",
+    "og_image",
     "footer_text",
     "friend_links",
     "contact_enabled",

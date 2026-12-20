@@ -170,6 +170,104 @@ async fn post_page_omits_share_image_when_logo_missing() {
     assert!(!html.contains(r#"name="twitter:image""#));
 }
 
+/// og_image 单独配置时优先于站点 Logo（社交分享卡片可用专用大图）
+#[tokio::test]
+async fn post_page_prefers_og_image_over_site_logo() {
+    let (app, pool) = test_app("front-share-og").await;
+    sqlx::query("INSERT OR REPLACE INTO settings (key, value) VALUES ('site_logo', '/uploads/site/logo.png')")
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query("INSERT OR REPLACE INTO settings (key, value) VALUES ('og_image', '/uploads/site/og-card.jpg')")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let id = create_published_post(&pool, "OG 分享文章", None, vec![]).await;
+    let post = posts::get_post(&pool, id).await.unwrap().unwrap();
+
+    let (status, html) = get_html(&app, &format!("/post/{}", post.uuid)).await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(
+        html.contains(
+            r#"property="og:image" content="https://example.test/uploads/site/og-card.jpg""#
+        ),
+        "og_image 应优先于站点 Logo: {html}"
+    );
+    assert!(
+        !html.contains(r#"property="og:image" content="https://example.test/uploads/site/logo.png""#),
+        "已配 og_image 时不应再用站点 Logo 作分享图"
+    );
+    assert!(html.contains(r#"name="twitter:card" content="summary_large_image""#));
+}
+
+/// og_image 为空时回退站点 Logo（老站点未配置 og_image，行为与从前一致）
+#[tokio::test]
+async fn post_page_falls_back_to_site_logo_when_og_image_empty() {
+    let (app, pool) = test_app("front-share-og-empty").await;
+    sqlx::query("INSERT OR REPLACE INTO settings (key, value) VALUES ('site_logo', '/uploads/site/logo.png')")
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query("INSERT OR REPLACE INTO settings (key, value) VALUES ('og_image', '')")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let id = create_published_post(&pool, "回退 Logo 分享文章", None, vec![]).await;
+    let post = posts::get_post(&pool, id).await.unwrap().unwrap();
+
+    let (status, html) = get_html(&app, &format!("/post/{}", post.uuid)).await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(
+        html.contains(
+            r#"property="og:image" content="https://example.test/uploads/site/logo.png""#
+        ),
+        "og_image 为空应回退站点 Logo: {html}"
+    );
+    assert!(html.contains(r#"name="twitter:card" content="summary_large_image""#));
+}
+
+/// og_image 可填完整 URL（外链 CDN 图）：原样输出，不再拼站点源站
+#[tokio::test]
+async fn post_page_og_image_accepts_absolute_url() {
+    let (app, pool) = test_app("front-share-og-abs").await;
+    sqlx::query("INSERT OR REPLACE INTO settings (key, value) VALUES ('og_image', 'https://cdn.example.test/og.jpg')")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let id = create_published_post(&pool, "外链分享图文章", None, vec![]).await;
+    let post = posts::get_post(&pool, id).await.unwrap().unwrap();
+
+    let (status, html) = get_html(&app, &format!("/post/{}", post.uuid)).await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(
+        html.contains(r#"property="og:image" content="https://cdn.example.test/og.jpg""#),
+        "完整 URL 应原样输出: {html}"
+    );
+    assert!(html.contains(r#"name="twitter:card" content="summary_large_image""#));
+}
+
+/// 只有 og_image、没有站点 Logo 时也能出分享图
+#[tokio::test]
+async fn post_page_uses_og_image_without_site_logo() {
+    let (app, pool) = test_app("front-share-og-only").await;
+    sqlx::query("INSERT OR REPLACE INTO settings (key, value) VALUES ('og_image', '/uploads/site/og-card.jpg')")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let id = create_published_post(&pool, "仅 OG 图文章", None, vec![]).await;
+    let post = posts::get_post(&pool, id).await.unwrap().unwrap();
+
+    let (status, html) = get_html(&app, &format!("/post/{}", post.uuid)).await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(
+        html.contains(
+            r#"property="og:image" content="https://example.test/uploads/site/og-card.jpg""#
+        ),
+        "无 Logo 时 og_image 应独立生效: {html}"
+    );
+    assert!(html.contains(r#"name="twitter:card" content="summary_large_image""#));
+}
+
 #[tokio::test]
 async fn about_page_renders_share_meta_tags() {
     let (app, pool) = test_app("front-about-share-meta").await;
