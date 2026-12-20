@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="寒蝉 Hancic">
+  <rect width="512" height="512" rx="115.2" fill="#F7F7F5"/>
+  <g transform="translate(22.162629107981203 40.431173708920184) scale(0.9134272300469484)"><defs>
+    <mask id="hole-t" maskUnits="userSpaceOnUse" x="0" y="0" width="512" height="512">
+      <rect width="512" height="512" fill="white"/>
+      <path d="M190 274 A66 66 0 1 0 322 274 A66 66 0 1 0 190 274 Z" fill="black"/>
+    </mask>
+  </defs>
+  <g mask="url(#hole-t)" fill="#3A3A3F">
+    <ellipse cx="174" cy="279" rx="64" ry="170"/>
+    <ellipse cx="338" cy="279" rx="64" ry="170"/>
+    <path d="M238 31.422619360737457 A65 65 0 1 0 238 144.57738063926254 Z"/>
+    <path d="M274 31.422619360737457 A65 65 0 1 1 274 144.57738063926254 Z"/>
+  </g></g>
+</svg>

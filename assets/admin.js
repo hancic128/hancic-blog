@@ -2319,7 +2319,7 @@
   })();
 
   // ---- 帮助页目录（右侧悬浮）：滚动时高亮当前区块 ----
-  // .api-toc 条目样式对齐 journal 主题导航：左侧竖向 accent line，hover 半高、
+  // .api-toc 条目样式对齐前台导航：左侧竖向 accent line，hover 半高、
   // 当前区块满高。这里按「视口上方 120px 内最靠下的标题」判定当前区块。
   (function () {
     'use strict';

@@ -313,7 +313,7 @@ async fn rss_toggle_hides_theme_entries_and_disables_feeds() {
     )
     .await;
 
-    // 默认开启：首页 <head> 有订阅源自动发现，页脚有订阅入口
+    // 默认开启：首页 <head> 有订阅源自动发现，右侧栏「最热专栏」上方有订阅入口
     let (status, _, html) = get(&app, "/").await;
     assert_eq!(status, StatusCode::OK);
     assert!(html.contains(
@@ -322,7 +322,10 @@ async fn rss_toggle_hides_theme_entries_and_disables_feeds() {
     assert!(html.contains(
         "<link rel=\"alternate\" type=\"application/atom+xml\" title=\"我的博客 · Atom\" href=\"/atom.xml\">"
     ));
-    assert!(html.contains("href=\"/subscribe\""), "页脚应有订阅入口");
+    assert!(
+        !html.contains("footer-feed"),
+        "页脚不再重复渲染订阅按钮（与侧栏按钮重复，已移除）"
+    );
     // 首页右侧栏在「最热专栏」上方有订阅按钮
     let side_pos = html
         .find("class=\"side-subscribe\"")
@@ -370,7 +373,7 @@ async fn rss_toggle_hides_theme_entries_and_disables_feeds() {
     );
     assert!(
         !html.contains("href=\"/subscribe\""),
-        "关闭后不应渲染页脚与侧栏订阅入口"
+        "关闭后不应渲染侧栏订阅入口"
     );
     assert!(
         !html.contains("side-subscribe"),
@@ -419,10 +422,10 @@ async fn feed_links_respect_base_path() {
     assert!(html.contains("https://example.test/blog/atom.xml"));
 }
 
-/// 每个内置主题都渲染订阅入口（自动发现 + 页脚链接）且订阅页可打开。
+/// 每个内置主题都渲染订阅入口（自动发现 + 侧栏订阅按钮）且订阅页可打开。
 #[tokio::test]
 async fn all_themes_render_feed_entries_when_enabled() {
-    for theme in ["default", "economist", "journal", "medium", "modern"] {
+    for theme in ["default", "economist", "medium", "modern"] {
         let cfg = common::test_config(&format!("feeds-theme-{theme}"));
         common::copy_recursive(
             &format!("{}/themes", env!("CARGO_MANIFEST_DIR")),

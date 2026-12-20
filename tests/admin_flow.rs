@@ -36,6 +36,19 @@ async fn dashboard_requires_login_and_shows_counts() {
     let res = client.get(format!("{base}/admin")).send().await.unwrap();
     assert_eq!(res.status(), 302);
 
+    // 登录页同样带与博客页一致的品牌 favicon
+    let res = client
+        .get(format!("{base}/admin/login"))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(res.status(), 200);
+    let login_html = res.text().await.unwrap();
+    assert!(
+        login_html.contains(r#"<link rel="icon" type="image/x-icon" href="/static/favicon.ico">"#),
+        "登录页应链接与博客页一致的 favicon"
+    );
+
     // 登录后访问 → 200，含仪表盘标记、CSRF meta、布局导航与趋势数据
     assert!(login_admin(&client, &addr).await);
     let res = client.get(format!("{base}/admin")).send().await.unwrap();
@@ -45,6 +58,11 @@ async fn dashboard_requires_login_and_shows_counts() {
     assert!(
         html.contains(r#"<meta name="csrf-token" content=""#),
         "后台页应输出 CSRF meta"
+    );
+    // 管理后台 favicon 与博客页一致（品牌 favicon，自 /static 提供）
+    assert!(
+        html.contains(r#"<link rel="icon" type="image/x-icon" href="/static/favicon.ico">"#),
+        "后台页应链接与博客页一致的 favicon"
     );
     assert!(html.contains("查看站点"), "侧边栏应含「查看站点」");
     assert!(html.contains("退出登录"), "侧边栏应含「退出登录」");
@@ -111,6 +129,10 @@ async fn dashboard_requires_login_and_shows_counts() {
         "/static/vendor/chart.umd.min.js",
         "/static/vendor/vditor.min.js",
         "/static/vendor/vditor.min.css",
+        "/static/favicon.ico",
+        "/static/favicon.svg",
+        "/static/favicon-32.png",
+        "/static/favicon-16.png",
     ] {
         let res = client.get(format!("{base}{path}")).send().await.unwrap();
         assert_eq!(res.status(), 200, "{path} 应可访问");

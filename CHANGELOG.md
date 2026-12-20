@@ -22,12 +22,23 @@
 - **社交分享图可独立配置**：新增站点设置 `og_image`（后台「站点设置 → 社交分享图」），
   分享卡片（og:image）不再只能复用站点 Logo；留空时沿用原行为（回退 `site_logo`）。
   支持外链图（完整 URL 原样保留）。`PATCH /api/settings` 白名单新增 `og_image`。
-- **品牌规范文档**：`design-system/hancic/BRAND.md`（标志含义、配色、资产清单、
-  OG 卡版式与维护方式）；资产生成器 `scripts/brand/`（`mark.js` 唯一定义源 +
+- **品牌资产生成器**：`scripts/brand/`（`mark.js` 唯一定义源 +
   `build.mjs` 导出全部光栅资产并同步页头内联 SVG）。
 
 ### 变更
 
+- **移除内置 `journal` 主题**：内置主题缩减为四套（default / modern / medium / economist）。删除
+  `themes/journal/` 源码、`docs/themes/theme-journal.png` 截图与 journal 专属 e2e 用例；README / 主题文档 /
+  主题速览图同步为四套。
+- **移除页脚重复的「订阅更新」按钮**：底部 `footer-feed` 与侧栏按钮重复，default / medium / modern 页脚不再渲染，
+  `economist` 页脚「订阅」栏只保留 RSS / Atom 链接。
+- **所有主题统一页面加载动画**：前台四个主题共用与后台一致的加载态（顶部 4px 滑动进度条 + 居中 40px spinner
+  + 半透明遮罩，`--accent` 着色，尊重 `prefers-reduced-motion`）；同源链接点击 / 表单提交时触发，跨页通过
+  `sessionStorage`（`front-nav-loading-at`）续接并补足 400ms 最短可见时长。
+- **所有内置主题都接入评论系统**：新增 `all_builtin_themes_support_comments` 测试逐一校验四个主题的详情页评论组件
+  与列表页评论数，主题指南补充评论接入契约。
+- **管理后台 favicon 与博客页一致**：后台布局、登录页、初始化页统一输出品牌 favicon（`/static/favicon.ico` /
+  `favicon.svg` / 32px / 16px PNG，取自博客 modern 主题品牌资产）。
 - **站点 Logo 展示形状**：`modern` 主题 `.site-logo` 由圆形改为 8px 圆角方，与方形图标资产一致。
 - **后台悬浮目录滚动时淡入、停止滚动后自动淡出**：仪表盘 / 访问分析 / 评论 / 订阅管理 /
   站点设置 / 系统设置 / 备份与恢复 页的悬浮目录在滚动停止约 1.4 秒后自动淡出，再次滚动

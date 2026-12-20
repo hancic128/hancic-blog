@@ -26,15 +26,12 @@
       </section>
       {% endif %}
 
-      {% if site.feed.enabled or site.email_sub.enabled %}
+      {% if site.feed.enabled %}
       <section class="footer-col">
         <h4 class="footer-col-title">订阅</h4>
         <ul class="footer-links">
-          <li><a href="{{ base_path }}/subscribe">订阅更新</a></li>
-          {% if site.feed.enabled %}
           <li><a href="{{ base_path }}/feed.xml">RSS</a></li>
           <li><a href="{{ base_path }}/atom.xml">Atom</a></li>
-          {% endif %}
         </ul>
       </section>
       {% endif %}

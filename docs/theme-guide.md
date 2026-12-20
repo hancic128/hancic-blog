@@ -51,6 +51,29 @@ description = "..."       # 描述（可选，缺省空串）
 - `pagination`：`{ page, total_pages, prev_url, next_url }`。
 - 所有 partial 可被任意页面 `{% include "partials/header.html" %}` 引入。
 
+## 必备能力契约（评论 + 加载动画）
+
+所有内置主题都必须接入以下两块能力，新增主题也要照做（`tests/front_pages.rs` 会逐一校验）：
+
+### 评论系统（remark42）
+
+- `templates/partials/comments.html`：按 `site.comments.enabled` 开关渲染评论区，嵌入 remark42
+  （`#remark42` + `data-host="{{ site.comments.host }}"` + `data-site="{{ site.comments.site_id }}"`），
+  并跟随 `html[data-mode]` / `hancic-theme` 同步亮暗与配色（参考 `themes/default/templates/partials/comments.html`）。
+- `post.html`：底部 `{% include "partials/comments.html" %}`，详情页显示 `post.comment_count` 评论数。
+- 列表模板（`partials/post_list.html`、`search.html`、`column_list.html` 等）：评论开启时显示评论数。
+- 总开关关闭时（`site.comments.enabled` 为假）不渲染评论组件与评论数；Rust 侧不按主题名特判。
+
+### 统一页面加载动画
+
+- `templates/partials/header.html` 的 `<body>` 之后放置 `<div class="page-loading" aria-hidden="true"></div>`
+  以及内联「续接」脚本：读取 `sessionStorage` 的 `front-nav-loading-at`，新文档立即恢复加载态并补足 400ms
+  最短可见时长（超过 10s 视为残留作废）。
+- `static/main.js` 的 `initPageLoading()`：同源 `<a>` 点击 / 表单提交时给 `html` 加 `is-navigating`、
+  给 `.page-loading` 加 `is-loading` 并写入 `front-nav-loading-at`；`pageshow` / `popstate` 兜底收起。
+- `static/style.css`：定义 `.page-loading`（顶部 4px 滑动进度条 `::before`、居中 40px spinner `::after`、
+  `.is-loading` 半透明遮罩，尊重 `prefers-reduced-motion`）。所有内置主题视觉一致。
+
 ## 过滤器
 
 - `markdown`：把 Markdown 渲染为 HTML（已标记为安全，输出不参与自动转义）：
