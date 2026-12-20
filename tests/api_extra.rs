@@ -7,6 +7,7 @@ use axum::body::Body;
 use axum::http::{Method, Request, StatusCode, header};
 use common::test_app;
 use hancic::db::Db;
+use hancic::services::settings;
 use hancic::services::tokens;
 use serde_json::{Value, json};
 use tower::ServiceExt;
@@ -321,4 +322,42 @@ async fn settings_themes_trails_read() {
     assert_eq!(body["data"]["total"], 0);
     let (status, _) = send(&app, Method::GET, "/api/trails/1", Some(token), None).await;
     assert_eq!(status, StatusCode::NOT_FOUND);
+}
+
+/// PATCH /api/settings 可写 og_image（社交分享图）：白名单内的键落库并回显
+#[tokio::test]
+async fn settings_patch_accepts_og_image() {
+    let (app, pool): (Router, Db) = test_app("api-extra-og").await;
+    let (_tok, raw) = tokens::generate(&pool, "ci").await.unwrap();
+    let token = raw.as_str();
+
+    let (status, body) = send(
+        &app,
+        Method::PATCH,
+        "/api/settings",
+        Some(token),
+        Some(json!({"og_image": "/uploads/site/og-card.jpg"})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "og_image 应可写: {body}");
+    assert_eq!(
+        body["data"]["og_image"].as_str(),
+        Some("/uploads/site/og-card.jpg")
+    );
+    assert_eq!(
+        settings::get(&pool, "og_image").await.unwrap().as_deref(),
+        Some("/uploads/site/og-card.jpg")
+    );
+
+    // 空串表示「沿用站点 Logo」，同样接受
+    let (status, body) = send(
+        &app,
+        Method::PATCH,
+        "/api/settings",
+        Some(token),
+        Some(json!({"og_image": ""})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body["data"]["og_image"].as_str(), Some(""));
 }

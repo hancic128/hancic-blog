@@ -930,6 +930,16 @@ h2 { font-size: var(--text-base); margin: 0 0 14px; font-weight: 600; }
 }
 .logo-preview[hidden] { display: none; }
 .logo-actions { display: flex; align-items: center; gap: 8px; }
+/* 社交分享图预览：1200×630 卡片比例，故用圆角矩形而非 Logo 的圆形 */
+.og-preview {
+  width: 200px;
+  aspect-ratio: 1200 / 630;
+  border-radius: 8px;
+  object-fit: cover;
+  border: 1px solid var(--border);
+  background: var(--bg-soft);
+}
+.og-preview[hidden] { display: none; }
 /* 附件选择弹窗网格 */
 .picker-box { width: 480px; max-width: calc(100vw - 2rem); }
 .picker-grid {

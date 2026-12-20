@@ -525,6 +525,77 @@ async fn change_password_invalidates_existing_sessions() {
     assert!(location.contains("/admin/login"), "应跳登录页: {location}");
 }
 
+/// 社交分享图 og_image：后台设置页可编辑（picker 字段）并落库
+#[tokio::test]
+async fn settings_save_persists_og_image() {
+    let cfg = test_config("admin-settings-og");
+    let pool = db::init(&cfg.data_dir).await.unwrap();
+    hancic::auth::set_password(&pool, common::TEST_PASSWORD)
+        .await
+        .unwrap();
+    let (addr, client) = start_server_with_cfg(cfg).await;
+    let base = format!("http://{addr}");
+    assert!(login_admin(&client, &addr).await);
+
+    // 设置页含 og_image 输入框（与 Logo 同一套 picker）
+    let html = client
+        .get(format!("{base}/admin/settings"))
+        .send()
+        .await
+        .unwrap()
+        .text()
+        .await
+        .unwrap();
+    assert!(
+        html.contains("name=\"og_image\"") && html.contains("id=\"og_image\""),
+        "设置页应有 og_image 输入框: {html}"
+    );
+    let csrf = extract_csrf(&html);
+
+    // 保存社交分享图
+    let res = client
+        .post(format!("{base}/admin/settings/save"))
+        .form(&[
+            ("site_name", "我的博客"),
+            ("og_image", "/uploads/site/og-card.jpg"),
+            ("csrf", csrf.as_str()),
+        ])
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(res.status(), 302, "保存成功应 302 回设置页");
+    assert_eq!(
+        settings::get(&pool, "og_image").await.unwrap().as_deref(),
+        Some("/uploads/site/og-card.jpg")
+    );
+
+    // 清除分享图后落库为空串（前台随之回退站点 Logo）
+    let html = client
+        .get(format!("{base}/admin/settings"))
+        .send()
+        .await
+        .unwrap()
+        .text()
+        .await
+        .unwrap();
+    let csrf = extract_csrf(&html);
+    let res = client
+        .post(format!("{base}/admin/settings/save"))
+        .form(&[
+            ("site_name", "我的博客"),
+            ("og_image", ""),
+            ("csrf", csrf.as_str()),
+        ])
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(res.status(), 302);
+    assert_eq!(
+        settings::get(&pool, "og_image").await.unwrap().as_deref(),
+        Some("")
+    );
+}
+
 /// 评论总开关：后台「评论」页（/admin/comments）的开关可保存，非法值被拒。
 #[tokio::test]
 async fn comments_toggle_saves_and_validates() {

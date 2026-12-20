@@ -216,7 +216,7 @@
   <p class="muted"><code>GET /api/settings</code> 返回全部站点设置键值。
     <code>PATCH /api/settings</code> 局部更新，只接受白名单键：<code>site_name</code>、
     <code>site_desc</code>、<code>site_nav</code>、<code>site_social</code>、
-    <code>social_logos</code>、<code>site_logo</code>、<code>footer_text</code>、
+    <code>social_logos</code>、<code>site_logo</code>、<code>og_image</code>、<code>footer_text</code>、
     <code>friend_links</code>、<code>contact_enabled</code>、<code>contact_email</code>；
     未传的键保持不变，返回更新后的全量设置。校验规则与后台设置页一致。</p>
   <pre><code>curl -X PATCH {{ api_base }}/api/settings \

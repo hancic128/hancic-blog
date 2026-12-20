@@ -489,6 +489,8 @@ async fn seed_default_settings(pool: &Db) -> Result<(), sqlx::Error> {
         // 站点 Logo / 社交图标（空默认，后台设置页填）
         ("site_logo", ""),
         ("social_logos", r#"{}"#),
+        // 社交分享图 og:image（空默认 → 前台回退用站点 Logo）
+        ("og_image", ""),
         // 前台日期展示格式：datetime = YYYY-MM-DD HH:MM（默认）/ date = 仅日期
         ("date_format", "datetime"),
         // 文章评论总开关（后台「站点设置」）：0 = 关闭（默认），1 = 开启
