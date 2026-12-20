@@ -32,7 +32,7 @@ async fn mock_export(State(st): State<Mock>) -> impl IntoResponse {
     st.calls.lock().unwrap().push("export".into());
     (
         [("content-type", "application/x-ndjson")],
-        (*st.export).clone(),
+        st.export.clone(),
     )
 }
 
