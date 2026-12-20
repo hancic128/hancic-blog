@@ -136,7 +136,7 @@ async fn stats_overview_region_detail_and_clear() {
         Some(2),
         "点赞趋势当日应为 2: {likes:?}"
     );
-    assert!(html.contains("阅读 / 点赞趋势"), "趋势标题应标注阅读与点赞");
+    assert!(html.contains("阅读 / 点赞 / 评论趋势"), "趋势标题应标注阅读与点赞");
 
     // 文章排行：两篇文章都在仪表盘排行区
     assert!(

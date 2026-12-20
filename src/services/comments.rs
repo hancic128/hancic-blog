@@ -154,3 +154,82 @@ pub async fn count_for_post(config: &Config, post: &Post) -> i64 {
             0
         })
 }
+
+// ---------- 仪表盘评论趋势 / 评论排行数据源 ----------
+
+/// 一条评论的最小投影：线程 URL、时间（RFC3339）、是否待审。
+#[derive(Debug, Clone)]
+pub struct CommentEvent {
+    pub url: String,
+    pub time: String,
+    pub pending: bool,
+}
+
+#[derive(Debug, Deserialize, Default)]
+struct LastLocator {
+    #[serde(default)]
+    url: String,
+}
+
+#[derive(Debug, Deserialize)]
+struct LastComment {
+    #[serde(default)]
+    locator: LastLocator,
+    #[serde(default)]
+    time: String,
+    #[serde(default, rename = "pendingApproval")]
+    pending_approval: bool,
+}
+
+/// 取站点最近评论（最多 1000 条，管理员 Basic Auth 视角，包含待审）。
+///
+/// 用 `GET /api/v1/last/1000?site=...` 而不是 `/find`：后者不带 url 时不含待审。
+/// 仪表盘统计只取 `pending == false` 的已发布评论（与文章列表评论数同口径）；
+/// 返回全部是为了让调用方自己决定（例如未来顶部卡片显示待审数）。
+/// 评论系统未配置时返回空列表（不是错误）；请求/解析失败返回 Err，由调用方降级。
+pub async fn recent_comments(config: &Config) -> Result<Vec<CommentEvent>, String> {
+    const COMMENT_LIMIT: u32 = 1000;
+    let api = config.comments_api_url.trim().trim_end_matches('/').to_string();
+    let site = config.comments_site_id.trim().to_string();
+    let pass = config.comments_admin_passwd.trim().to_string();
+    if api.is_empty() || site.is_empty() || pass.is_empty() {
+        return Ok(Vec::new());
+    }
+    // 管理侧拉 1000 条：给比公共计数更宽的超时（5s），仍不影响仪表盘可用性。
+    let client = match reqwest::Client::builder()
+        .no_proxy()
+        .timeout(Duration::from_secs(5))
+        .build()
+    {
+        Ok(c) => c,
+        Err(e) => return Err(format!("创建 HTTP 客户端失败: {e}")),
+    };
+    let res = client
+        .get(format!("{api}/api/v1/last/{COMMENT_LIMIT}"))
+        .query(&[("site", site.as_str())])
+        .basic_auth("admin", Some(pass.as_str()))
+        .send()
+        .await
+        .map_err(|e| format!("请求 remark42 评论列表失败: {e}"))?;
+    let status = res.status();
+    let body = res
+        .text()
+        .await
+        .map_err(|e| format!("读取 remark42 评论列表失败: {e}"))?;
+    if !status.is_success() {
+        return Err(format!(
+            "remark42 评论列表返回 HTTP {}",
+            status.as_u16()
+        ));
+    }
+    let list: Vec<LastComment> = serde_json::from_str(&body)
+        .map_err(|e| format!("解析 remark42 评论列表失败: {e}"))?;
+    Ok(list
+        .into_iter()
+        .map(|c| CommentEvent {
+            url: c.locator.url,
+            time: c.time,
+            pending: c.pending_approval,
+        })
+        .collect())
+}

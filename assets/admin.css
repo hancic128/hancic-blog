@@ -3162,3 +3162,27 @@ html[data-mode="dark"] .date-field input[type="date"] { color-scheme: dark; }
   margin-top: var(--space-3);
 }
 .comment-card-actions form { margin: 0; }
+
+/* ===== 访问分析页：滚动后显示的悬浮目录 =====
+   复用帮助页 .api-toc 的固定定位/配色/阅读高亮；这里只加「初始隐藏、滚动显示」。
+   窄屏沿用 .api-toc 的静态退路但直接隐藏——分析页内容宽，没有悬浮目录空间。 */
+.api-toc.analytics-toc {
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(-6px);
+  pointer-events: none;
+  transition: opacity .18s ease, transform .18s ease, visibility .18s ease;
+}
+.api-toc.analytics-toc.is-visible {
+  opacity: 1;
+  visibility: visible;
+  transform: none;
+  pointer-events: auto;
+}
+@media (max-width: 1100px) {
+  .api-toc.analytics-toc { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .api-toc.analytics-toc { transition: none; }
+}
+.panel-section[id] { scroll-margin-top: 24px; }

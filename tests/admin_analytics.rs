@@ -146,6 +146,18 @@ async fn analytics_page_reports_all_dimensions() {
     ] {
         assert!(html.contains(title), "应含板块「{title}」");
     }
+    // 滚动后显示的悬浮目录（复用 .api-toc 样式）与锚点
+    assert!(html.contains(r#"class="api-toc analytics-toc""#), "应含访问分析悬浮目录");
+    assert!(html.contains(r##"href="#analytics-sources""##), "目录应锚定来源明细");
+    // 来源页面路径可点击：拼成完整 URL（https://域名+路径）
+    assert!(
+        html.contains("https://www.google.com/search?q=rust+blog"),
+        "来源页面应可点击跳转到完整 URL: {html}"
+    );
+    assert!(
+        html.contains(r#"href="https://mp.weixin.qq.com/s/abc""#),
+        "来源页面应包含微信文章链接: {html}"
+    );
 
     // 真实阅读 = 8 - 2 爬虫 = 6
     assert!(
@@ -153,8 +165,9 @@ async fn analytics_page_reports_all_dimensions() {
         "真实阅读应剔除爬虫后为 6: {html}"
     );
     // 独立访客与「真实阅读」同口径（不计爬虫）：8 个访客中 2 个是爬虫 → 6
+    // 悬浮目录/图表 aria-label 里也有「独立访客」字样，必须按统计卡的标签元素定位。
     let visitors_section = html
-        .find("独立访客")
+        .find(r#"<div class="stat-label">独立访客</div>"#)
         .map(|i| html[i.saturating_sub(300)..i].to_string())
         .unwrap_or_default();
     assert!(
@@ -365,6 +378,20 @@ async fn analytics_detects_internal_links_despite_direct_traffic() {
         "站内来源路径应出现在互链表: {html}"
     );
     assert!(html.contains("站内互链文章"), "互链表应含目标文章: {html}");
+    // 站内互链的来源/目标都应跳到博客阅读页，不再指向后台编辑页
+    assert!(
+        html.contains(r#"href="/some-page""#),
+        "站内来源路径应可点击到站内页面: {html}"
+    );
+    let public_post = posts::get_post(&pool, post).await.unwrap().unwrap();
+    assert!(
+        html.contains(&format!("/post/{}", public_post.uuid)),
+        "互链目标应跳转博客阅读页: {html}"
+    );
+    assert!(
+        !html.contains(&format!("/admin/posts/{post}/edit")),
+        "互链不应再指向后台编辑页: {html}"
+    );
 }
 
 /// REST API 返回同一套访问分析口径，且需鉴权。
