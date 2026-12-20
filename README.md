@@ -12,8 +12,8 @@
 - **阅读体验**：全文搜索（FTS5）、日历热力图、亮暗主题、移动端响应式
 - **后台**：仪表盘与访问分析、分类/专栏/主题管理、站点设置、订阅管理、备份恢复、Halo 数据迁移
 - **开放**：REST API + MCP Server，可被 AI 工具直接调用
-- **评论**：可接 remark42，文章显示评论数，后台「评论」页集中处理开关与待审/已发布评论
-- **订阅**：RSS / Atom 订阅源（全站 / 分类 / 专栏 / 标签）+ 邮件订阅（阿里云 DirectMail / 腾讯云 SES），后台「订阅」页统一配置
+- **评论**：可接 remark42，文章显示评论数，后台「评论」页集中处理开关与待审/已发布评论（详见 [评论系统](docs/comments.md)）
+- **订阅**：RSS / Atom 订阅源（全站 / 分类 / 专栏）+ 邮件订阅（阿里云 DirectMail / 腾讯云 SES），后台「订阅管理」页统一配置（详见 [文章订阅](docs/subscription.md)）
 
 [![Deploy](https://github.com/hancic128/hancic-blog/actions/workflows/deploy.yml/badge.svg)](https://github.com/hancic128/hancic-blog/actions/workflows/deploy.yml)
 
@@ -37,8 +37,8 @@ hancic（寒蝉）用 Rust 编写，以 SQLite 为存储，后端一次编译为
 - **后台管理**（`/admin`）：
   - 仪表盘与阅读统计（含 IP 地域分布；阅读/点赞/评论趋势，按阅读/点赞/评论排行）
   - 访问分析（独立访客 / 设备构成 / 来源明细 / 搜索关键词 / 时段热力 / 站内互链 / 单篇下钻 / 实时访问流）
-  - **评论**（`/admin/comments`）：文章评论总开关 + remark42 待审/已发布评论审核（批准 / 删除）；文章排行、来源下钻等链接直接打开博客阅读页
-  - **订阅管理**（`/admin/subscriptions`）：RSS / Atom 总开关、邮件订阅总开关、阿里云 / 腾讯云推送配置与测试发送、订阅者与发送记录
+  - **评论**（`/admin/comments`）：文章评论总开关 + remark42 待审/已发布评论审核（批准 / 删除）；文章排行、来源下钻等链接直接打开博客阅读页（见 [评论系统](docs/comments.md)）
+  - **订阅管理**（`/admin/subscriptions`）：RSS / Atom 总开关、邮件订阅总开关、阿里云 / 腾讯云推送配置与测试发送、订阅者与发送记录（见 [文章订阅](docs/subscription.md)）
   - 文章/说说/附件库管理
   - 分类标签、专栏管理（拖拽式编排文章）
   - 站点设置（导航、社交链接、联系卡片、友情链接、Logo）
@@ -132,77 +132,40 @@ docker compose build && docker compose up -d
 
 ### 💬 评论系统（可选，remark42）
 
-评论引擎不在本二进制内；博客可以与同域子路径部署的 [remark42](https://remark42.com/) 配合使用（`/comments/`）。
-后台侧栏 **「评论」**（`/admin/comments`）页打开「文章评论」总开关（`settings.comments_enabled`，默认关闭，可用 `/api/settings` 写）后，
-全部内置主题的文章详情页都会嵌入评论框（宿主由 `SITE_URL` 派生 `{origin}/comments`，site id 取 `COMMENTS_SITE_ID`），
-文章列表 / 搜索 / 专栏 / 详情同时显示评论数；关闭时不渲染评论区、也不请求 remark42。
-该页同时提供 remark42 评论审核（待审 / 已发布，批准 / 删除）。
+博客可与同域子路径部署的 [remark42](https://remark42.com/)（`/comments/`）配合：后台「评论」页一键开启文章评论总开关后，
+全部内置主题的文章详情页嵌入评论区并显示评论数；同一页可审核 remark42 的待审 / 已发布评论，仪表盘评论统计来自博客本地索引。
+部署前提、环境变量（`SITE_URL`、`COMMENTS_*`）、审核页与常见问题详见 **[评论系统](docs/comments.md)**。
 
-相关环境变量（生产由部署侧注入，`config.toml` 同名小写字段可作兜底；环境变量非空时覆盖）：
+### 📬 文章订阅（RSS / Atom / 邮件订阅）
 
-| 环境变量 | 说明 |
-|---|---|
-| `SITE_URL` | 站点公开地址（canonical / OG / 评论计数线程 URL 用），如 `https://blog.example.com` |
-| `COMMENTS_API_URL` | 博客服务端访问 remark42 的地址（如 `http://host.docker.internal:8091`）；用于评论计数与后台审核 |
-| `COMMENTS_SITE_ID` | remark42 的 `SITE`（站点标识） |
-| `COMMENTS_ADMIN_PASSWD` | remark42 的 `ADMIN_PASSWD`，**仅服务端调用管理 API 用**；不要写进仓库或镜像，浏览器不会拿到它 |
-| `COMMENTS_SYNC_INTERVAL_SECS` | 评论本地索引的后台同步间隔（秒），默认 `300`；`0` 关闭同步 |
-
-评论数只统计已批准评论（与 remark42 公共计数接口同口径）；待审评论只在后台「评论」页的审核区可见。
-未配置 `COMMENTS_*` 时，文章列表评论数显示为 0，后台审核页显示配置提示，博客其它功能不受影响。
-评论组件会跟随博客当前亮暗模式并同步主题配色（`REMARK42.changeTheme`）。
-
-**仪表盘评论统计**来自博客自己的 SQLite 索引 `comment_index`（由后台任务从 remark42 同步，默认每 5 分钟；
-首次/每 6 小时全量导出、其余增量拉新）。因此不受 remark42 `/last` 最多 1000 条的限制，仪表盘请求也不外呼 remark42；
-同步失败时保留上一次索引并在下轮重试。索引只存评论 id / 线程 URL / 文章 / 时间 / 待审状态，不含评论正文；
-后台审核页批准或删除评论会即时更新索引。
-
-### 📬 文章订阅（RSS / Atom / 邮件）
-
-前台 `/subscribe` 为订阅总览页（RSS 与邮件订阅任一开启即可访问），首页右侧栏「最热专栏」上方有「订阅更新」按钮，
-所有主题页脚也有「订阅」入口；`<head>` 输出 RSS / Atom 自动发现（分类 / 专栏页额外给出该范围订阅源），
-后台侧栏 **「订阅管理」**（`/admin/subscriptions`）统一配置：
-
-- **RSS / Atom**（`settings.rss_enabled`，默认开启）：`/feed.xml`、`/atom.xml` 及
-  `/category/{slug}/`、`/column/{slug}/` 下的 `feed.xml` / `atom.xml`，
-  取最近 30 篇已发布文章（不提供标签订阅源）；关闭后订阅源与订阅页 404、主题隐藏入口。
-- **邮件订阅**（`settings.email_sub_enabled`，默认关闭）：支持
-  **阿里云邮件推送 DirectMail**（`SingleSendMail`，HMAC-SHA1）与
-  **腾讯云邮件推送 SES**（`SendEmail`，TC3-HMAC-SHA256）两套服务商，在后台「订阅管理」
-  填写 AccessKey、发件人（及可选地域 / 每日上限）即可；支持「测试发送」验证配置。
-  订阅范围按「全部文章 / 分类 / 专栏」层级展示且三组互斥（勾选「全部文章」时其它范围不再需要），
-  组内可多选；一次提交只发一封确认邮件（一个链接激活全部所选范围，48 小时有效）；确认「全部文章」后
-  自动清理该邮箱其它范围。文章发布时自动发送通知（含专属退订链接；同一邮箱同一文章只发一次；
-  每日发送上限按站点时区自然日计数），后台可查看订阅者与发送记录。
-- AccessKey Secret 只写不回显：后台表单留空表示保持原值；`GET /api/settings` 与
-  `PATCH /api/settings` 响应中该字段脱敏为 `********`。
-- **腾讯云 SES 模板**：账号未开通「自定义发送内容」权限时只能用审核通过的模板发信。
-  在腾讯云 SES 控制台（地域须与 `email_region` 一致）分别创建并审核通过三个模板，
-  再把模板 ID 填到后台「订阅管理」的「订阅确认模板 ID / 新文章通知模板 ID / 测试邮件模板 ID」
-  （`settings.email_template_confirm` / `email_template_notify` / `email_template_test`）。
-  模板里的链接须写站点固定域名，变量名必须与下表一致（`{{ }}` 为模板变量）：
-
-  | 模板 | 变量 | 固定链接（按实际站点域名替换） |
-  |---|---|---|
-  | 订阅确认 | `site` `label` `token` | `https://blog.hancic.site/subscribe/confirm?token={{token}}` |
-  | 新文章通知 | `site` `label` `title` `summary` `uuid` `unsubscribe_token` | `https://blog.hancic.site/post/{{uuid}}`、`https://blog.hancic.site/subscribe/unsubscribe?token={{unsubscribe_token}}` |
-  | 测试邮件 | `site` | — |
-
-  腾讯云 `TemplateData` 总长上限 800 字节，程序会自动截断 `summary` / `title` / `label` / `site`
-  保证不超限；三项留空时按 Simple 直发（需账号具备自定义发送权限）。阿里云 DirectMail 不使用这三项。
+RSS / Atom 订阅源（全站 / 分类 / 专栏，不提供标签订阅源）与邮件订阅（阿里云 DirectMail / 腾讯云 SES）由后台「订阅管理」页统一配置；
+前台 `/subscribe` 为订阅总览页，首页侧栏与各主题页脚有订阅入口。路由、订阅流程、服务商配置、腾讯云 SES 模板与排错详见
+**[文章订阅](docs/subscription.md)**。
 
 ## 🎨 主题
 
 主题系统基于 [Tera](https://keats.github.io/tera/) 模板。每个主题是 `themes/<name>/` 目录，包含 `theme.toml` 元信息、`templates/` 与 `static/`。
+内置五套主题，后台「主题管理」支持在线切换、导入（zip）与卸载；任意前台页面加 `?theme_preview=<name>` 可只读预览。
+主题说明与截图见 **[内置主题](docs/themes.md)**，开发新主题参考 [docs/theme-guide.md](docs/theme-guide.md)。
 
-- 内置主题：`default`（经典简洁）、`modern`（现代卡片风）、`medium`（第三套自研）、`journal`（手记风）、`economist`（财经杂志风）
-- 后台「主题管理」支持在线导入（zip）/卸载/切换
-- 开发新主题请参考 [docs/theme-guide.md](docs/theme-guide.md)
+| 主题 | 风格 | 首页截图 |
+|---|---|---|
+| `default` | 经典简洁（默认） | [![default 主题](docs/themes/theme-default.png)](docs/themes/theme-default.png) |
+| `modern` | 现代优雅（衬线标题 + 卡片排版 + 品牌字体） | [![modern 主题](docs/themes/theme-modern.png)](docs/themes/theme-modern.png) |
+| `medium` | Medium 风格极简阅读 | [![medium 主题](docs/themes/theme-medium.png)](docs/themes/theme-medium.png) |
+| `journal` | 侧栏日志（左侧常驻侧栏 + 右侧目录） | [![journal 主题](docs/themes/theme-journal.png)](docs/themes/theme-journal.png) |
+| `economist` | 《经济学人》式报纸版面 | [![economist 主题](docs/themes/theme-economist.png)](docs/themes/theme-economist.png) |
+
+> 截图录自本地演示实例（中性示例数据），首页全页、亮色模式、1280 宽视口；实际界面以在线预览 / 自行部署后为准。
+> 点击缩略图可查看原图，全部主题的速览拼图见 [docs/themes/themes-contact-sheet.png](docs/themes/themes-contact-sheet.png)。
 
 ## 📚 文档
 
 | 文档 | 说明 |
 |---|---|
+| [docs/comments.md](docs/comments.md) | 评论系统（remark42）：部署前提、环境变量、后台审核、本地评论索引 |
+| [docs/subscription.md](docs/subscription.md) | 文章订阅：RSS / Atom 订阅源、邮件订阅、服务商与腾讯云 SES 模板 |
+| [docs/themes.md](docs/themes.md) | 内置主题介绍与截图 |
 | [docs/theme-guide.md](docs/theme-guide.md) | 主题开发指南 |
 | [docs/deploy-sh.md](docs/deploy-sh.md) | 生产部署/回滚手册 |
 | [docs/ai-integration.md](docs/ai-integration.md) | REST API 与 MCP Server 集成说明 |
