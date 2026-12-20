@@ -1,9 +1,17 @@
 <span class="site-mark" aria-hidden="true">
-      {# 内联路径：currentColor 跟随明暗，var(--accent) 跟随主题强调色 #}
-      <svg xmlns="http://www.w3.org/2000/svg" viewBox="116 76 280 352" width="30" height="30">
-        <path d="M116 76 H194 V374 C194 409.1 180.35 428 155 428 C129.65 428 116 409.1 116 374 Z" fill="currentColor"/>
-        <path d="M318 76 H396 V374 C396 409.1 382.35 428 357 428 C331.65 428 318 409.1 318 374 Z" fill="currentColor"/>
-        <path d="M116 220 L256 268 L396 220 V288 L256 336 L116 288 Z" fill="currentColor"/>
-        <path d="M256 268 L277 289 L256 321 L235 289 Z" fill="var(--accent)"/>
+      {# 内联路径：currentColor 跟随明暗；圆洞由 mask 镂空，透出背景 #}
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="110 23 292 426" width="30" height="30">
+        <defs>
+    <mask id="bh" maskUnits="userSpaceOnUse" x="0" y="0" width="512" height="512">
+      <rect width="512" height="512" fill="white"/>
+      <path d="M190 274 A66 66 0 1 0 322 274 A66 66 0 1 0 190 274 Z" fill="black"/>
+    </mask>
+  </defs>
+  <g mask="url(#bh)" fill="currentColor">
+    <ellipse cx="174" cy="279" rx="64" ry="170"/>
+    <ellipse cx="338" cy="279" rx="64" ry="170"/>
+    <path d="M238 31.422619360737457 A65 65 0 1 0 238 144.57738063926254 Z"/>
+    <path d="M274 31.422619360737457 A65 65 0 1 1 274 144.57738063926254 Z"/>
+  </g>
       </svg>
     </span>

@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="寒蝉 Hancic">
+  <defs>
+    <mask id="hole-hancic" maskUnits="userSpaceOnUse" x="0" y="0" width="512" height="512">
+      <rect width="512" height="512" fill="white"/>
+      <path d="M190 274 A66 66 0 1 0 322 274 A66 66 0 1 0 190 274 Z" fill="black"/>
+    </mask>
+  </defs>
+  <g mask="url(#hole-hancic)" fill="#9BA3AE">
+    <ellipse cx="174" cy="279" rx="64" ry="170"/>
+    <ellipse cx="338" cy="279" rx="64" ry="170"/>
+    <path d="M238 31.422619360737457 A65 65 0 1 0 238 144.57738063926254 Z"/>
+    <path d="M274 31.422619360737457 A65 65 0 1 1 274 144.57738063926254 Z"/>
+  </g>
+</svg>

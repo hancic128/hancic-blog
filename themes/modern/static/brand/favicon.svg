@@ -1,9 +1,15 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="寒蝉 Hancic">
-  <rect width="512" height="512" rx="115.2" fill="#1C1B1A"/>
-  <g transform="translate(81.92 81.92) scale(1.2434285714285713) translate(-116 -76)">
-    <path d="M116 76 H194 V374 C194 409.1 180.35 428 155 428 C129.65 428 116 409.1 116 374 Z" fill="#F7F7F5"/>
-    <path d="M318 76 H396 V374 C396 409.1 382.35 428 357 428 C331.65 428 318 409.1 318 374 Z" fill="#F7F7F5"/>
-    <path d="M116 220 L256 268 L396 220 V288 L256 336 L116 288 Z" fill="#F7F7F5"/>
-    <path d="M256 268 L277 289 L256 321 L235 289 Z" fill="#4F46E5"/>
-  </g>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="寒蝉 Hancic">
+  <rect width="512" height="512" rx="115.2" fill="#F7F7F5"/>
+  <g transform="translate(22.162629107981203 40.431173708920184) scale(0.9134272300469484)"><defs>
+    <mask id="hole-t" maskUnits="userSpaceOnUse" x="0" y="0" width="512" height="512">
+      <rect width="512" height="512" fill="white"/>
+      <path d="M190 274 A66 66 0 1 0 322 274 A66 66 0 1 0 190 274 Z" fill="black"/>
+    </mask>
+  </defs>
+  <g mask="url(#hole-t)" fill="#3A3A3F">
+    <ellipse cx="174" cy="279" rx="64" ry="170"/>
+    <ellipse cx="338" cy="279" rx="64" ry="170"/>
+    <path d="M238 31.422619360737457 A65 65 0 1 0 238 144.57738063926254 Z"/>
+    <path d="M274 31.422619360737457 A65 65 0 1 1 274 144.57738063926254 Z"/>
+  </g></g>
 </svg>
