@@ -2,6 +2,23 @@
 
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 与 [Semantic Versioning](https://semver.org/lang/zh-CN/)。
 
+## [Unreleased]
+
+### 新增
+
+- **腾讯云 SES 模板发送**：账号未开通「自定义发送内容」权限时只能用审核通过的模板发信。
+  后台「订阅管理」新增「订阅确认模板 ID / 新文章通知模板 ID / 测试邮件模板 ID」
+  （`settings.email_template_confirm` / `email_template_notify` / `email_template_test`，默认空）；
+  配置后确认邮件、发文通知、测试邮件改走 `SendEmail` 的 `Template` 字段，
+  变量 JSON（`TemplateData`）自动截断到 800 字节以内；留空仍按 Simple 直发。
+  模板变量与固定链接约定见 README「文章订阅」一节。
+
+### 修复
+
+- **腾讯云 SES Simple 直发的请求格式**：`Simple` 改为顶层字段（此前误放在 `Content.Simple`），
+  `Html` / `Text` 改为 base64 编码，发件人别名写入 `FromEmailAddress`（`别名 <邮箱>`）；
+  此前该请求会被腾讯云 SES 拒绝。
+
 ## [1.3.0] - 2026-12-20
 
 ### 变化

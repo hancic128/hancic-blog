@@ -8,6 +8,8 @@ use axum::extract::State;
 use axum::http::HeaderMap;
 use axum::response::IntoResponse;
 use axum::routing::post;
+use base64::engine::general_purpose::STANDARD;
+use base64::Engine as _;
 use chrono::{Duration, SecondsFormat, Utc};
 use common::{extract_csrf, start_server_with_cfg, test_config};
 use hancic::db::{self, Db};
@@ -725,19 +727,23 @@ async fn tencent_notify_matches_scopes_and_dedupes() {
             r.headers.get("x-tc-region").unwrap().to_str().unwrap(),
             "ap-guangzhou"
         );
-        assert!(
-            r.headers
-                .get("authorization")
-                .unwrap()
-                .to_str()
-                .unwrap()
-                .starts_with("TC3-HMAC-SHA256 Credential=testid/")
-        );
+        assert!(r
+            .headers
+            .get("authorization")
+            .unwrap()
+            .to_str()
+            .unwrap()
+            .starts_with("TC3-HMAC-SHA256 Credential=testid/"));
         let body: serde_json::Value = serde_json::from_str(&r.body).unwrap();
         assert_eq!(body["FromEmailAddress"], "noreply@example.com");
         let to = body["Destination"][0].as_str().unwrap().to_string();
         assert!(body["Subject"].as_str().unwrap().contains("技术专栏新文章"));
-        let html = body["Content"]["Simple"]["Html"].as_str().unwrap();
+        assert!(
+            body.get("Content").is_none(),
+            "Simple 应在顶层（不是 Content.Simple）"
+        );
+        let html_b64 = body["Simple"]["Html"].as_str().unwrap();
+        let html = String::from_utf8(STANDARD.decode(html_b64).unwrap()).unwrap();
         assert!(
             html.contains(&format!("/post/{}", post.uuid)),
             "邮件正文应含文章链接: {html}"
@@ -840,6 +846,129 @@ async fn tencent_notify_matches_scopes_and_dedupes() {
     assert_eq!(
         emails,
         vec!["a@example.com".to_string(), "d@example.com".to_string()]
+    );
+}
+
+// ---------- 腾讯云 SES：模板发送（未开通自定义发送内容权限时只能走 Template） ----------
+
+#[tokio::test]
+async fn tencent_templates_drive_confirm_notify_and_test_send() {
+    let (endpoint, captured) =
+        spawn_mock(r#"{"Response":{"RequestId":"req-1","MessageId":"msg-1"}}"#).await;
+    let cfg = test_config("sub-tencent-template");
+    let pool = db::init(&cfg.data_dir).await.unwrap();
+    configure_tencent(&pool, &endpoint, "100").await;
+    taxonomy::create_category(&pool, "技术", "tech", 0)
+        .await
+        .unwrap();
+    for (k, v) in [
+        ("email_from_name", "测试博客"),
+        ("email_template_confirm", "245492"),
+        ("email_template_notify", "245493"),
+        ("email_template_test", "245494"),
+    ] {
+        settings::set(&pool, k, v).await.unwrap();
+    }
+    let (addr, client) = start_server_with_cfg(cfg.clone()).await;
+    let base = format!("http://{addr}");
+
+    // 订阅确认邮件：走模板 245492，FromEmailAddress 带发件人别名，不再带 Simple
+    let res = client
+        .post(format!("{base}/subscribe/email"))
+        .form(&[
+            ("email", "t@example.com"),
+            ("scope", "category:tech"),
+            ("agree", "1"),
+        ])
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(res.status(), 302);
+    let reqs = captured.lock().unwrap().clone();
+    assert_eq!(reqs.len(), 1, "应发送一封确认邮件");
+    let body: serde_json::Value = serde_json::from_str(&reqs[0].body).unwrap();
+    assert_eq!(body["FromEmailAddress"], "测试博客 <noreply@example.com>");
+    assert!(body.get("Simple").is_none(), "模板模式下不应带 Simple");
+    assert_eq!(body["Template"]["TemplateID"], 245492);
+    assert!(
+        body["Template"]["TemplateData"].is_string(),
+        "TemplateData 应是 JSON 字符串"
+    );
+    let data: serde_json::Value =
+        serde_json::from_str(body["Template"]["TemplateData"].as_str().unwrap()).unwrap();
+    assert_eq!(data["site"], "我的博客");
+    assert_eq!(data["label"], "分类：技术");
+    let confirm_group: String =
+        sqlx::query_scalar("SELECT confirm_group FROM subscribers WHERE email = 't@example.com'")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(data["token"], confirm_group.as_str());
+    assert_eq!(confirm_group.len(), 48);
+
+    // 测试邮件：走模板 245494，只带 site 变量
+    subscriptions::send_test_email(&pool, "t@example.com")
+        .await
+        .unwrap();
+    let reqs = captured.lock().unwrap().clone();
+    assert_eq!(reqs.len(), 2);
+    let body: serde_json::Value = serde_json::from_str(&reqs[1].body).unwrap();
+    assert_eq!(body["FromEmailAddress"], "测试博客 <noreply@example.com>");
+    assert!(body.get("Simple").is_none());
+    assert_eq!(body["Template"]["TemplateID"], 245494);
+    let data: serde_json::Value =
+        serde_json::from_str(body["Template"]["TemplateData"].as_str().unwrap()).unwrap();
+    assert_eq!(data["site"], "我的博客");
+
+    // 发文通知：走模板 245493；超长摘要被裁到 TemplateData ≤ 800 字节，关键字段完好
+    insert_subscriber(&pool, "reader@example.com", "all", "active").await;
+    let post = posts::create_post(
+        &pool,
+        NewPost {
+            title: "模板通知文章".into(),
+            content_md: "正文内容用于通知邮件摘要".into(),
+            excerpt: Some("长".repeat(500)),
+            slug: None,
+            status: PostStatus::Published,
+            post_type: PostType::Post,
+            category_id: None,
+            column_id: None,
+            tags: vec![],
+        },
+    )
+    .await
+    .unwrap();
+    let summary = subscriptions::notify_post_published(&pool, &cfg, &post)
+        .await
+        .unwrap();
+    assert_eq!(summary.sent, 1);
+    let reqs = captured.lock().unwrap().clone();
+    assert_eq!(reqs.len(), 3);
+    let body: serde_json::Value = serde_json::from_str(&reqs[2].body).unwrap();
+    assert_eq!(body["FromEmailAddress"], "测试博客 <noreply@example.com>");
+    assert!(body.get("Simple").is_none());
+    assert_eq!(body["Template"]["TemplateID"], 245493);
+    let td = body["Template"]["TemplateData"].as_str().unwrap();
+    assert!(
+        td.len() <= hancic::services::email::TENCENT_TEMPLATE_DATA_MAX,
+        "TemplateData 超过上限: {} 字节",
+        td.len()
+    );
+    let data: serde_json::Value = serde_json::from_str(td).unwrap();
+    assert_eq!(data["site"], "我的博客");
+    assert_eq!(data["label"], "全部文章");
+    assert_eq!(data["title"], "模板通知文章");
+    assert_eq!(data["uuid"], post.uuid.as_str());
+    let unsub: String = sqlx::query_scalar(
+        "SELECT unsubscribe_token FROM subscribers WHERE email = 'reader@example.com'",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(data["unsubscribe_token"], unsub.as_str());
+    assert!(
+        !data["summary"].as_str().unwrap().is_empty(),
+        "超长摘要应保留截断后的非空前缀"
     );
 }
 

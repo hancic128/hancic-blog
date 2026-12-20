@@ -23,7 +23,7 @@ use std::collections::{BTreeMap, HashMap};
 use std::time::Duration;
 
 /// 邮件推送配置相关的 settings 键（不含总开关 `email_sub_enabled`）。
-pub const SETTING_KEYS: [&str; 8] = [
+pub const SETTING_KEYS: [&str; 11] = [
     "email_provider",
     "email_access_key_id",
     "email_access_key_secret",
@@ -32,7 +32,13 @@ pub const SETTING_KEYS: [&str; 8] = [
     "email_region",
     "email_endpoint",
     "email_daily_limit",
+    "email_template_confirm",
+    "email_template_notify",
+    "email_template_test",
 ];
+
+/// 腾讯云 SES 模板变量 JSON（`TemplateData`）总长上限（字节）。
+pub const TENCENT_TEMPLATE_DATA_MAX: usize = 800;
 
 /// 密钥键名（只写不回显：后台表单留空 = 保持不变；API 读取时脱敏）。
 pub const SECRET_KEY: &str = "email_access_key_secret";
@@ -85,6 +91,11 @@ pub struct EmailConfig {
     pub region: String,
     pub endpoint: String,
     pub daily_limit: i64,
+    /// 腾讯云 SES 发信模板 ID（订阅确认 / 新文章通知 / 测试邮件）。
+    /// 账号未开通「自定义发送内容」权限时必须走模板发送；留空则走 `Simple` 直发。
+    pub template_confirm: Option<i64>,
+    pub template_notify: Option<i64>,
+    pub template_test: Option<i64>,
 }
 
 impl EmailConfig {
@@ -129,6 +140,11 @@ impl EmailConfig {
             .and_then(|v| v.trim().parse::<i64>().ok())
             .filter(|v| *v > 0)
             .unwrap_or(DEFAULT_DAILY_LIMIT);
+        let template_id = |key: &str| {
+            s.get(key)
+                .and_then(|v| v.trim().parse::<i64>().ok())
+                .filter(|v| *v > 0)
+        };
         Some(Self {
             provider,
             access_key_id,
@@ -138,6 +154,9 @@ impl EmailConfig {
             region,
             endpoint,
             daily_limit,
+            template_confirm: template_id("email_template_confirm"),
+            template_notify: template_id("email_template_notify"),
+            template_test: template_id("email_template_test"),
         })
     }
 
@@ -154,6 +173,56 @@ pub struct EmailMessage {
     pub subject: String,
     pub html: String,
     pub text: String,
+    /// 腾讯云 SES 模板发送参数；`None` 时走 `Simple` 直发（需账号有自定义发送权限）。
+    pub template: Option<TemplateMessage>,
+}
+
+/// 腾讯云 SES 模板发送：模板 ID + 变量（`TemplateData`）。
+#[derive(Debug, Clone)]
+pub struct TemplateMessage {
+    pub id: i64,
+    pub data: serde_json::Value,
+}
+
+impl EmailMessage {
+    /// 附加腾讯云模板参数（模板 ID 未配置时保持原样）。
+    pub fn with_template(mut self, id: Option<i64>, data: serde_json::Value) -> Self {
+        if let Some(id) = id {
+            self.template = Some(TemplateMessage { id, data });
+        }
+        self
+    }
+}
+
+/// 把腾讯云模板变量 JSON 压到 [`TENCENT_TEMPLATE_DATA_MAX`] 字节以内：
+/// 按 `keys` 顺序逐字符截断对应字段，直到不超限或无字段可截。
+pub fn fit_template_data(mut data: serde_json::Value, keys: &[&str]) -> serde_json::Value {
+    for key in keys {
+        if serde_json::to_string(&data)
+            .map(|s| s.len())
+            .unwrap_or_default()
+            <= TENCENT_TEMPLATE_DATA_MAX
+        {
+            return data;
+        }
+        let Some(mut chars) = data
+            .get(*key)
+            .and_then(|v| v.as_str())
+            .map(|s| s.chars().collect::<Vec<_>>())
+        else {
+            continue;
+        };
+        while !chars.is_empty()
+            && serde_json::to_string(&data)
+                .map(|s| s.len())
+                .unwrap_or_default()
+                > TENCENT_TEMPLATE_DATA_MAX
+        {
+            chars.pop();
+            data[*key] = serde_json::Value::String(chars.iter().collect());
+        }
+    }
+    data
 }
 
 /// 发信 HTTP 客户端（直连、不读代理环境变量；国内云厂商接口不走系统代理）。
@@ -346,19 +415,33 @@ async fn send_tencent(
     client: &reqwest::Client,
     msg: &EmailMessage,
 ) -> Result<(), String> {
+    // 腾讯云 SES 的发件人别名写在 FromEmailAddress 里（`别名 <邮箱>`），没有单独的别名字段。
+    let from = if cfg.from_name.is_empty() {
+        cfg.from.clone()
+    } else {
+        format!("{} <{}>", cfg.from_name, cfg.from)
+    };
     let mut body = serde_json::json!({
-        "FromEmailAddress": cfg.from,
+        "FromEmailAddress": from,
         "Destination": [msg.to.clone()],
         "Subject": msg.subject,
-        "Content": {
-            "Simple": {
-                "Html": msg.html,
-                "Text": msg.text,
-            }
-        }
     });
-    if !cfg.from_name.is_empty() {
-        body["FromEmailAddressName"] = serde_json::json!(cfg.from_name);
+    match &msg.template {
+        Some(t) => {
+            let template_data =
+                serde_json::to_string(&t.data).map_err(|e| format!("序列化模板变量失败: {e}"))?;
+            body["Template"] = serde_json::json!({
+                "TemplateID": t.id,
+                "TemplateData": template_data,
+            });
+        }
+        None => {
+            // Simple 的 Html / Text 必须是 base64；顶层字段名就是 `Simple`（不是 `Content.Simple`）。
+            body["Simple"] = serde_json::json!({
+                "Html": STANDARD.encode(msg.html.as_bytes()),
+                "Text": STANDARD.encode(msg.text.as_bytes()),
+            });
+        }
     }
     let payload = serde_json::to_string(&body).map_err(|e| format!("序列化邮件请求失败: {e}"))?;
     let host = host_of(&cfg.endpoint);

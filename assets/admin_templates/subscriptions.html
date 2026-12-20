@@ -94,6 +94,21 @@
         <input id="email-endpoint" name="email_endpoint" value="{{ form.email_endpoint }}" placeholder="留空用默认（阿里云 https://dm.aliyuncs.com/ / 腾讯云 https://ses.tencentcloudapi.com/）" maxlength="200">
         <p class="muted">一般无需填写；仅用于代理 / 私有网关场景</p>
       </div>
+      <div class="field-row">
+        <div class="field field-inline">
+          <label for="email-template-confirm">订阅确认模板 ID</label>
+          <input id="email-template-confirm" name="email_template_confirm" value="{{ form.email_template_confirm }}" placeholder="仅腾讯云 SES 需要" maxlength="20">
+        </div>
+        <div class="field field-inline">
+          <label for="email-template-notify">新文章通知模板 ID</label>
+          <input id="email-template-notify" name="email_template_notify" value="{{ form.email_template_notify }}" placeholder="仅腾讯云 SES 需要" maxlength="20">
+        </div>
+        <div class="field field-inline">
+          <label for="email-template-test">测试邮件模板 ID</label>
+          <input id="email-template-test" name="email_template_test" value="{{ form.email_template_test }}" placeholder="仅腾讯云 SES 需要" maxlength="20">
+        </div>
+      </div>
+      <p class="muted">腾讯云 SES 账号未开通「自定义发送内容」权限时必须用已审核通过的模板发送，模板变量见 README「文章订阅」一节；留空则按 Simple 直发。阿里云 DirectMail 不使用这三项。</p>
       <div class="form-actions">
         <button class="btn btn-primary" type="submit">保存推送配置</button>
       </div>

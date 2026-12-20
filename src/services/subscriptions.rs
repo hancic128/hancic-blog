@@ -395,7 +395,13 @@ pub async fn public_subscribe(
         public_base(config),
         group_token
     );
-    let msg = confirm_message(&site, &label, &confirm_url, &email);
+    let msg = confirm_message(&site, &label, &confirm_url, &email).with_template(
+        cfg.template_confirm,
+        email::fit_template_data(
+            json!({ "site": site, "label": label, "token": group_token }),
+            &["label", "site"],
+        ),
+    );
     let client = email::client()?;
     email::send(&cfg, &client, &msg).await.map_err(|e| {
         tracing::warn!("发送订阅确认邮件失败: {e}");
@@ -510,6 +516,7 @@ fn confirm_message(site: &str, label: &str, confirm_url: &str, to: &str) -> Emai
         subject: format!("请确认订阅「{site}」"),
         html,
         text,
+        template: None,
     }
 }
 
@@ -549,6 +556,7 @@ fn notification_message(
         subject: format!("{site} · {}", post.title),
         html,
         text,
+        template: None,
     }
 }
 
@@ -575,7 +583,12 @@ pub async fn send_test_email(db: &Db, to: &str) -> Result<(), String> {
             html_escape(&site)
         ),
         text: format!("这是一封来自「{site}」的测试邮件，收到说明邮件推送配置可用。"),
-    };
+        template: None,
+    }
+    .with_template(
+        cfg.template_test,
+        email::fit_template_data(json!({ "site": site }), &["site"]),
+    );
     let client = email::client()?;
     email::send(&cfg, &client, &msg).await
 }
@@ -691,7 +704,7 @@ pub async fn notify_post_published(
             labels.insert(sub.scope.clone(), l.clone());
             l
         };
-        let msg = notification_message(
+        let mut msg = notification_message(
             &site,
             &label,
             &base,
@@ -699,6 +712,21 @@ pub async fn notify_post_published(
             &sub.email,
             &sub.unsubscribe_token,
         );
+        if let Some(template_id) = cfg.template_notify {
+            let summary = share_summary(&post.excerpt, &post.content_md);
+            let data = email::fit_template_data(
+                json!({
+                    "site": site.as_str(),
+                    "label": label.as_str(),
+                    "title": post.title.as_str(),
+                    "summary": summary.as_str(),
+                    "uuid": post.uuid.as_str(),
+                    "unsubscribe_token": sub.unsubscribe_token.as_str(),
+                }),
+                &["summary", "title", "label"],
+            );
+            msg = msg.with_template(Some(template_id), data);
+        }
         let res = email::send(&cfg, &client, &msg).await;
         let (status, error) = match &res {
             Ok(()) => ("sent", String::new()),

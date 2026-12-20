@@ -505,6 +505,10 @@ async fn seed_default_settings(pool: &Db) -> Result<(), sqlx::Error> {
         ("email_region", ""),
         ("email_endpoint", ""),
         ("email_daily_limit", "200"),
+        // 腾讯云 SES 发信模板 ID（未开通自定义发送内容权限时用模板发送；留空走 Simple 直发）
+        ("email_template_confirm", ""),
+        ("email_template_notify", ""),
+        ("email_template_test", ""),
     ];
     for (k, v) in defaults {
         sqlx::query("INSERT OR IGNORE INTO settings(key, value) VALUES (?, ?)")

@@ -20,7 +20,7 @@ const PAGE_PATH: &str = "/admin/subscriptions";
 const DELIVERY_LIMIT: i64 = 200;
 
 /// 非密钥配置字段（原样保存）。
-const FORM_KEYS: [&str; 9] = [
+const FORM_KEYS: [&str; 12] = [
     "rss_enabled",
     "email_sub_enabled",
     "email_provider",
@@ -30,6 +30,9 @@ const FORM_KEYS: [&str; 9] = [
     "email_region",
     "email_endpoint",
     "email_daily_limit",
+    "email_template_confirm",
+    "email_template_notify",
+    "email_template_test",
 ];
 
 // ---------- 页面 ----------
@@ -222,6 +225,18 @@ fn validate(form: &HashMap<String, String>) -> Vec<String> {
         let ep = ep.trim();
         if !ep.is_empty() && !ep.starts_with("http://") && !ep.starts_with("https://") {
             errors.push("接口地址必须以 http:// 或 https:// 开头".into());
+        }
+    }
+    for (key, label) in [
+        ("email_template_confirm", "订阅确认模板 ID"),
+        ("email_template_notify", "新文章通知模板 ID"),
+        ("email_template_test", "测试邮件模板 ID"),
+    ] {
+        if let Some(v) = form.get(key) {
+            let v = v.trim();
+            if !v.is_empty() && !matches!(v.parse::<i64>(), Ok(n) if n > 0) {
+                errors.push(format!("{label}必须是正整数"));
+            }
         }
     }
     errors
