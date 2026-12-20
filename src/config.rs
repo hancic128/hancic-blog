@@ -29,6 +29,9 @@ pub struct Config {
     /// 评论系统 admin 口令（remark42 的 `ADMIN_PASSWD`），仅由服务端用于
     /// Basic Auth 调用管理 API；由 `COMMENTS_ADMIN_PASSWD` 注入，**不下发浏览器**。
     pub comments_admin_passwd: String,
+    /// 评论本地索引的后台同步间隔（秒）；0 = 关闭后台同步（测试用）。
+    /// 由 `COMMENTS_SYNC_INTERVAL_SECS` 覆盖，默认 300 秒。
+    pub comments_sync_interval_secs: u64,
 }
 
 impl Config {
@@ -51,6 +54,7 @@ impl Config {
             comments_api_url: String::new(),
             comments_site_id: String::new(),
             comments_admin_passwd: String::new(),
+            comments_sync_interval_secs: 300,
         }
     }
 
@@ -77,6 +81,9 @@ impl Config {
         }
         if let Some(v) = nonempty("COMMENTS_ADMIN_PASSWD") {
             self.comments_admin_passwd = v;
+        }
+        if let Some(v) = nonempty("COMMENTS_SYNC_INTERVAL_SECS").and_then(|v| v.parse::<u64>().ok()) {
+            self.comments_sync_interval_secs = v;
         }
     }
 

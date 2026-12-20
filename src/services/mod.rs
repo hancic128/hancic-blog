@@ -1,6 +1,7 @@
 pub mod analytics;
 pub mod backup;
 pub mod columns;
+pub mod comment_index;
 pub mod comments;
 pub mod email;
 pub mod likes;

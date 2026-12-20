@@ -1,62 +1,18 @@
-//! 仪表盘评论统计测试：mock remark42 验证「总评论」卡片、评论趋势、评论排行。
+//! 仪表盘评论统计测试：本地 comment_index 驱动总评论卡片、评论趋势、评论排行。
 //!
-//! 评论不在博客的 SQLite 里，仪表盘的评论数据来自 remark42 管理 API
-//! （`GET /api/v1/last/1000`）；排行里的每条评论数来自公共计数接口
-//! （`POST /api/v1/counts`）。这里用本地 mock 锁住博客侧的取数/口径/渲染：
-//! - 只统计已发布评论（pending 不计入总数、趋势、排行）
-//! - 评论按线程 URL（`site_url + /post/{uuid}`）映射回文章
+//! 评论统计不再依赖 remark42 的 `/last`（最多 1000 条），而是读取后台同步任务维护的
+//! 本地索引 `comment_index`；这里直接写入索引数据，锁住博客侧的口径与渲染：
+//! - 只统计已发布评论（pending=1 不计入总数、趋势、排行）
+//! - 索引行带 post_id；评论排行 join posts 只算已发布文章
 //! - 仪表盘排行标题链接指向博客阅读页，不再指向后台编辑页
 
 mod common;
 
-use axum::Json;
-use axum::Router;
-use axum::extract::State;
-use axum::routing::{get, post};
-use chrono::{SecondsFormat, Utc};
+use chrono::Utc;
 use common::{login_admin, start_server_with_cfg, test_config};
 use hancic::models::{PostStatus, PostType};
 use hancic::services::posts;
-use serde_json::{Value, json};
-use std::collections::HashMap;
-use std::sync::{Arc, Mutex};
-
-#[derive(Clone)]
-struct Mock {
-    last: Arc<Vec<Value>>,
-    counts: Arc<HashMap<String, i64>>,
-    calls: Arc<Mutex<Vec<String>>>,
-}
-
-async fn mock_last(State(st): State<Mock>) -> Json<Vec<Value>> {
-    st.calls.lock().unwrap().push("GET /api/v1/last/1000".into());
-    Json((*st.last).clone())
-}
-
-async fn mock_counts(
-    State(st): State<Mock>,
-    Json(urls): Json<Vec<String>>,
-) -> Json<Vec<Value>> {
-    st.calls.lock().unwrap().push("POST /api/v1/counts".into());
-    Json(
-        urls.iter()
-            .map(|u| json!({ "url": u, "count": st.counts.get(u).copied().unwrap_or(0) }))
-            .collect(),
-    )
-}
-
-fn comment(url: &str, text: &str, pending: bool, time: &str) -> Value {
-    json!({
-        "id": format!("id-{text}"),
-        "locator": { "site": "site-test", "url": url },
-        "time": time,
-        "pendingApproval": pending,
-        "orig": text,
-        "text": format!("<p>{text}</p>"),
-        "user": { "name": "读者", "id": "anonymous_x" },
-        "title": "测试"
-    })
-}
+use serde_json::Value;
 
 async fn make_post(
     pool: &hancic::db::Db,
@@ -83,7 +39,7 @@ async fn make_post(
 
 #[tokio::test]
 async fn dashboard_comment_stats_and_ranking() {
-    let mut cfg = test_config("admin-dashboard-comments");
+    let cfg = test_config("admin-dashboard-comments");
     let pool = hancic::db::init(&cfg.data_dir).await.unwrap();
     hancic::auth::set_password(&pool, common::TEST_PASSWORD)
         .await
@@ -93,36 +49,32 @@ async fn dashboard_comment_stats_and_ranking() {
     let post_b = make_post(&pool, "仪表盘评论文章乙", "dash-comments-b").await;
     let url_a = format!("https://example.test/post/{}", post_a.uuid);
     let url_b = format!("https://example.test/post/{}", post_b.uuid);
-    let now = Utc::now().to_rfc3339_opts(SecondsFormat::Secs, true);
+    let now = Utc::now().format("%Y-%m-%dT%H:%M:%SZ").to_string();
 
-    let last = vec![
-        comment(&url_a, "甲评论一", false, &now),
-        comment(&url_a, "甲评论二", false, &now),
-        comment(&url_b, "乙评论一", false, &now),
-        comment(&url_b, "乙待审评论", true, &now), // 待审：不计入任何统计
-    ];
-    let mut counts = HashMap::new();
-    counts.insert(url_a.clone(), 2);
-    counts.insert(url_b.clone(), 1);
-
-    let mock = Mock {
-        last: Arc::new(last),
-        counts: Arc::new(counts),
-        calls: Arc::new(Mutex::new(Vec::new())),
-    };
-    let app = Router::new()
-        .route("/api/v1/last/{max}", get(mock_last))
-        .route("/api/v1/counts", post(mock_counts))
-        .with_state(mock.clone());
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let mock_addr = listener.local_addr().unwrap();
-    tokio::spawn(async move {
-        axum::serve(listener, app).await.unwrap();
-    });
-
-    cfg.comments_api_url = format!("http://{mock_addr}");
-    cfg.comments_site_id = "site-test".into();
-    cfg.comments_admin_passwd = "mock-pass".into();
+    async fn insert_comment(
+        pool: &hancic::db::Db,
+        id: &str,
+        url: &str,
+        post_id: i64,
+        created_at: &str,
+        pending: bool,
+    ) {
+        sqlx::query(
+            "INSERT INTO comment_index(id, url, post_id, created_at, pending) VALUES (?, ?, ?, ?, ?)",
+        )
+        .bind(id)
+        .bind(url)
+        .bind(post_id)
+        .bind(created_at)
+        .bind(if pending { 1_i64 } else { 0_i64 })
+        .execute(pool)
+        .await
+        .unwrap();
+    }
+    insert_comment(&pool, "a1", &url_a, post_a.id, &now, false).await;
+    insert_comment(&pool, "a2", &url_a, post_a.id, &now, false).await;
+    insert_comment(&pool, "b1", &url_b, post_b.id, &now, false).await;
+    insert_comment(&pool, "b2", &url_b, post_b.id, &now, true).await; // 待审：不计入
 
     let (addr, client) = start_server_with_cfg(cfg).await;
     assert!(login_admin(&client, &addr).await);
@@ -170,21 +122,11 @@ async fn dashboard_comment_stats_and_ranking() {
     let pos_b = html.find("仪表盘评论文章乙").expect("排行应含乙");
     assert!(pos_a < pos_b, "评论量排行应按评论数降序: {html}");
     assert!(
-        html.contains(r#"href="/post/"#),
-        "排行标题应链接到博客阅读页: {html}"
-    );
-    assert!(
         html.contains(&format!(r#"href="/post/{}""#, post_a.uuid)),
         "甲的链接应指向阅读页: {html}"
     );
     assert!(
         !html.contains(&format!("/admin/posts/{}/edit", post_a.id)),
         "排行不应再指向后台编辑页: {html}"
-    );
-
-    let calls = mock.calls.lock().unwrap().clone();
-    assert!(
-        calls.iter().any(|c| c == "GET /api/v1/last/1000"),
-        "仪表盘应拉取 remark42 最近评论: {calls:?}"
     );
 }

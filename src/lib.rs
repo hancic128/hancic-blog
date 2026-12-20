@@ -80,6 +80,8 @@ pub async fn app(config: Config) -> Result<Router, AppError> {
     };
     // 每日 00:00（Asia/Shanghai）自动全量备份，轮转保留最近 3 份
     spawn_daily_backup(state.config.data_dir.clone(), state.db.clone());
+    // 评论本地索引后台同步（仪表盘评论统计用；未配置 remark42 / 间隔为 0 时自动跳过）
+    crate::services::comment_index::spawn_sync(state.config.clone(), state.db.clone());
     // 后台前端资源（admin.css/admin.js/vendor/）以仓库 assets/ 为根，
     // 与源码一同发布；编译期路径保证 cargo test 等任意 cwd 下可用。
     // 容器部署时编译期路径（Docker builder 的 /build/assets）不存在，

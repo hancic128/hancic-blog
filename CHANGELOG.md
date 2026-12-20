@@ -2,6 +2,20 @@
 
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 与 [Semantic Versioning](https://semver.org/lang/zh-CN/)。
 
+## [Unreleased]
+
+### 新增
+
+- **仪表盘评论统计改用本地索引（面向大评论量）**：新增 `comment_index` 表与后台同步任务，
+  由 remark42 的 **全量导出**（`GET /api/v1/admin/export?mode=stream`，NDJSON 流式解析）首次建立索引，
+  之后默认每 300 秒用 `GET /api/v1/last/1000?since=<游标>` 增量拉新；满 1000 条或距上次全量超过
+  6 小时自动退回全量，待审/删除状态靠全量与后台审核页操作对齐（批准/删除即时更新索引）。
+  仪表盘的总评论卡、评论趋势、评论量排行改查本地 SQLite，不再受 `/last` 最多 1000 条的限制，
+  页面请求也不再外呼 remark42。新增 `comments_sync_interval_secs`（环境变量
+  `COMMENTS_SYNC_INTERVAL_SECS`，默认 300，0 关闭）；同步失败保留旧索引并写
+  `comment_index_last_error`，下轮自动重试。新增 `tests/comment_index_sync.rs`。
+  上一版「最近 1000 条评论」的实现已移除。
+
 ## [1.2.7] - 2026-12-20
 
 ### 新增
