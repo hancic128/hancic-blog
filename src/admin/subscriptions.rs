@@ -260,7 +260,7 @@ pub async fn test_send(
         return redirect_msg(base, None, Some("安全校验失败，请刷新页面后重试"));
     }
     let to = form.get("to").map(String::as_str).unwrap_or("").trim();
-    match subscriptions::send_test_email(&state.db, to).await {
+    match subscriptions::send_test_email(&state.db, &state.config, to).await {
         Ok(()) => redirect_msg(base, Some(&format!("测试邮件已发送至 {to}")), None),
         Err(e) => redirect_msg(base, None, Some(&e)),
     }

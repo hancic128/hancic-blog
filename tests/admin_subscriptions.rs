@@ -453,6 +453,11 @@ async fn test_send_uses_saved_config() {
     assert_eq!(form_value(&pairs, "ToAddress"), "me@example.com");
     assert!(form_value(&pairs, "Subject").contains("邮件推送测试"));
     assert_eq!(form_value(&pairs, "FromAlias"), "测试博客");
+    assert!(
+        form_value(&pairs, "HtmlBody")
+            .contains("https://example.test/theme/modern/static/brand/avatar.png"),
+        "测试邮件正文应带品牌头像"
+    );
 
     // 无效收件邮箱
     let res = client

@@ -405,12 +405,9 @@ pub async fn public_subscribe(
         labels.push(scope_label(db, scope).await);
     }
     let label = labels.join("、");
-    let confirm_url = format!(
-        "{}/subscribe/confirm?token={}",
-        public_base(config),
-        group_token
-    );
-    let msg = confirm_message(&site, &label, &confirm_url, &email).with_template(
+    let base = public_base(config);
+    let confirm_url = format!("{base}/subscribe/confirm?token={group_token}");
+    let msg = confirm_message(&site, &label, &base, &confirm_url, &email).with_template(
         cfg.template_confirm,
         email::fit_template_data(
             json!({ "site": site, "label": label, "token": group_token }),
@@ -510,18 +507,41 @@ pub async fn unsubscribe(db: &Db, token: &str) -> Result<UnsubscribeOutcome, App
 
 // ---------- 邮件内容 ----------
 
-fn confirm_message(site: &str, label: &str, confirm_url: &str, to: &str) -> EmailMessage {
+/// 邮件顶部品牌头像：`modern` 主题自带的品牌资产，随主题静态资源公网可达。
+const EMAIL_AVATAR_PATH: &str = "/theme/modern/static/brand/avatar.png";
+
+/// 邮件顶部的品牌头像（48px 圆角方，与站点图标一致）。
+/// 腾讯云 SES 模板里写死同样的地址（模板审核要求固定域名）。
+fn avatar_html(base: &str, site: &str) -> String {
+    format!(
+        "<p style=\"margin:0 0 16px;\"><img src=\"{}{}\" width=\"48\" height=\"48\" alt=\"{}\" \
+         style=\"display:block;width:48px;height:48px;border-radius:12px;border:0;\"></p>",
+        html_escape(base),
+        EMAIL_AVATAR_PATH,
+        html_escape(site)
+    )
+}
+
+fn confirm_message(
+    site: &str,
+    label: &str,
+    base: &str,
+    confirm_url: &str,
+    to: &str,
+) -> EmailMessage {
     let site_e = html_escape(site);
     let label_e = html_escape(label);
     let url_e = html_escape(confirm_url);
     let html = format!(
         "<div style=\"font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif;font-size:15px;line-height:1.7;color:#222;\">\
+         {}\
          <h2 style=\"font-size:18px;margin:0 0 16px;\">确认订阅「{site_e}」</h2>\
          <p>你正在订阅「{site_e}」的更新：<strong>{label_e}</strong>。</p>\
          <p><a href=\"{url_e}\" style=\"color:#0b7285;\">点击确认订阅</a></p>\
          <p style=\"color:#666;font-size:13px;\">若按钮无法点击，请复制以下链接到浏览器打开：<br>{url_e}</p>\
          <p style=\"color:#666;font-size:13px;\">链接 {CONFIRM_TTL_HOURS} 小时内有效；如果不是你本人操作，请忽略本邮件，你的邮箱不会被加入订阅列表。</p>\
-         </div>"
+         </div>",
+        avatar_html(base, site)
     );
     let text = format!(
         "确认订阅「{site}」（{label}）：\n{confirm_url}\n\n链接 {CONFIRM_TTL_HOURS} 小时内有效；如果不是你本人操作，请忽略本邮件。"
@@ -555,13 +575,15 @@ fn notification_message(
     let unsub_e = html_escape(&unsub_url);
     let html = format!(
         "<div style=\"font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif;font-size:15px;line-height:1.7;color:#222;\">\
+         {}\
          <h2 style=\"font-size:19px;margin:0 0 12px;\"><a href=\"{url_e}\" style=\"color:#0b7285;text-decoration:none;\">{title_e}</a></h2>\
          <p>{summary_e}</p>\
          <p><a href=\"{url_e}\" style=\"color:#0b7285;\">阅读全文</a></p>\
          <hr style=\"border:none;border-top:1px solid #e5e5e5;margin:24px 0 12px;\">\
          <p style=\"color:#666;font-size:12px;\">你收到这封邮件是因为订阅了「{site_e}」的{label_e}。\
          <a href=\"{unsub_e}\" style=\"color:#666;\">退订</a></p>\
-         </div>"
+         </div>",
+        avatar_html(base, site)
     );
     let text = format!(
         "{title}\n\n{summary}\n\n阅读全文：{url}\n\n你收到这封邮件是因为订阅了「{site}」的{label}。退订：{unsub_url}"
@@ -578,7 +600,7 @@ fn notification_message(
 // ---------- 发文通知 ----------
 
 /// 发送测试邮件（后台「订阅管理」使用）：验证推送服务配置是否可用。
-pub async fn send_test_email(db: &Db, to: &str) -> Result<(), String> {
+pub async fn send_test_email(db: &Db, config: &Config, to: &str) -> Result<(), String> {
     let to = to.trim();
     if !valid_email(to) {
         return Err("请输入有效的测试收件邮箱".to_string());
@@ -590,11 +612,14 @@ pub async fn send_test_email(db: &Db, to: &str) -> Result<(), String> {
             "邮件推送配置不完整：请填写 AccessKey ID / Secret 与发件人邮箱".to_string()
         })?;
     let site = site_name(db).await;
+    let base = public_base(config);
     let msg = EmailMessage {
         to: to.to_string(),
         subject: format!("「{site}」邮件推送测试"),
         html: format!(
-            "<p>这是一封来自「{}」的测试邮件，收到说明邮件推送配置可用。</p>",
+            "<div style=\"font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif;font-size:15px;line-height:1.7;color:#222;\">\
+             {}<p>这是一封来自「{}」的测试邮件，收到说明邮件推送配置可用。</p></div>",
+            avatar_html(&base, &site),
             html_escape(&site)
         ),
         text: format!("这是一封来自「{site}」的测试邮件，收到说明邮件推送配置可用。"),
