@@ -165,9 +165,9 @@ async fn analytics_page_reports_all_dimensions() {
         "真实阅读应剔除爬虫后为 6: {html}"
     );
     // 独立访客与「真实阅读」同口径（不计爬虫）：8 个访客中 2 个是爬虫 → 6
-    // 用 rfind：页首的悬浮目录里也有「访问量与独立访客」链接，第一个匹配不再是统计卡标签。
+    // 悬浮目录/图表 aria-label 里也有「独立访客」字样，必须按统计卡的标签元素定位。
     let visitors_section = html
-        .rfind("独立访客")
+        .find(r#"<div class="stat-label">独立访客</div>"#)
         .map(|i| html[i.saturating_sub(300)..i].to_string())
         .unwrap_or_default();
     assert!(
