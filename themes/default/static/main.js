@@ -717,23 +717,43 @@
   window.addEventListener("resize", onViewportChange);
   layoutFloats(false);
 
-  /* ---------- 页面跳转顶部进度条（整页导航时立刻给出反馈） ---------- */
-  function initNavProgress() {
-    if (!document.body || document.querySelector(".nav-progress")) return;
-    var bar = document.createElement("div");
-    bar.className = "nav-progress";
-    bar.setAttribute("aria-hidden", "true");
-    document.body.appendChild(bar);
+  /* ---------- 页面加载动画（所有页面统一）：顶部进度条 + 居中 spinner + 遮罩 ---------- */
+  function initPageLoading() {
+    if (!document.body) return;
+    var bar = document.querySelector(".page-loading");
+    if (!bar) {
+      bar = document.createElement("div");
+      bar.className = "page-loading";
+      bar.setAttribute("aria-hidden", "true");
+      document.body.appendChild(bar);
+    }
+    var KEY = "front-nav-loading-at";
     var timer = null;
 
     function start() {
       document.documentElement.classList.add("is-navigating");
+      bar.classList.add("is-loading");
+      try { sessionStorage.setItem(KEY, String(Date.now())); } catch (err) { /* 隐私模式忽略 */ }
       if (timer) clearTimeout(timer);
-      timer = setTimeout(stop, 15000);
+      // 兜底：浏览器取消/吞掉这次跳转（如触发下载）时自动收起
+      timer = setTimeout(function () {
+        timer = null;
+        try { sessionStorage.removeItem(KEY); } catch (err) { /* 忽略 */ }
+        document.documentElement.classList.remove("is-navigating");
+        bar.classList.remove("is-loading");
+      }, 8000);
     }
-    function stop() {
-      if (timer) { clearTimeout(timer); timer = null; }
+    function hide() {
       document.documentElement.classList.remove("is-navigating");
+      bar.classList.remove("is-loading");
+    }
+    // 首屏 / bfcache 恢复时收起加载态；若带着跨页续接标记（新文档的 header
+    // 内联脚本正在计时并负责收尾），这里不插手，否则动画刚亮起就被抹掉。
+    function clearUnlessResuming() {
+      var resuming = false;
+      try { resuming = !!sessionStorage.getItem(KEY); } catch (err) { /* 忽略 */ }
+      if (resuming) return;
+      hide();
     }
 
     document.addEventListener("click", function (e) {
@@ -759,12 +779,17 @@
       start();
     });
 
-    window.addEventListener("pageshow", stop);
-    window.addEventListener("pagehide", stop);
-    window.addEventListener("popstate", stop);
+    window.addEventListener("pageshow", clearUnlessResuming);
+    // 离开本页时只收视觉，不动 sessionStorage：新文档要靠这个标记续接动画
+    window.addEventListener("pagehide", hide);
+    window.addEventListener("popstate", function () {
+      try { sessionStorage.removeItem(KEY); } catch (err) { /* 忽略 */ }
+      hide();
+    });
+    clearUnlessResuming();
   }
-  document.addEventListener("DOMContentLoaded", initNavProgress);
+  document.addEventListener("DOMContentLoaded", initPageLoading);
   if (document.readyState !== "loading") {
-    initNavProgress();
+    initPageLoading();
   }
 })();

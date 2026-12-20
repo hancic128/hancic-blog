@@ -16,6 +16,10 @@
 
 总开关关闭时：评论区不渲染、不请求 remark42，评论数不显示（前端按 0 处理），后台审核页也不外呼。
 
+> 主题接入契约见 [theme-guide.md](theme-guide.md#必备能力契约评论--加载动画)：每个主题都要提供
+> `partials/comments.html`、在 `post.html` 引入并显示评论数、列表模板在评论开启时显示评论数；
+> `tests/front_pages.rs::all_builtin_themes_support_comments` 会逐一校验所有内置主题。
+
 ## 二、部署前提（同域子路径 `/comments/`）
 
 1. **remark42 与博客同域部署在 `/comments/` 子路径**（例如 nginx 把 `https://blog.example.com/comments/` 反代到 remark42）。

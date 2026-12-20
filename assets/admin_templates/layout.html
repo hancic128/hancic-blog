@@ -6,6 +6,10 @@
 <meta name="csrf-token" content="{{ csrf }}">
 <title>{% block title %}管理后台{% endblock %} · {{ site_name }}</title>
 <link rel="stylesheet" href="{{ base_path }}/static/admin.css">
+<link rel="icon" type="image/x-icon" href="{{ base_path }}/static/favicon.ico">
+<link rel="icon" type="image/svg+xml" href="{{ base_path }}/static/favicon.svg">
+<link rel="icon" type="image/png" sizes="32x32" href="{{ base_path }}/static/favicon-32.png">
+<link rel="icon" type="image/png" sizes="16x16" href="{{ base_path }}/static/favicon-16.png">
 <script>/* 明暗模式初始化（防闪烁）*/(function(){var m=localStorage.getItem('admin-mode');if(!m){m=window.matchMedia('(prefers-color-scheme:light)').matches?'light':'dark'}document.documentElement.setAttribute('data-mode',m)})()</script>
 <script>/* 主题色默认 emerald（用户未手动选择时显式标注，避免依赖 CSS 回退）*/(function(){if(!localStorage.getItem('admin-accent')){document.documentElement.setAttribute('data-accent','emerald')}})()</script>
 </head>

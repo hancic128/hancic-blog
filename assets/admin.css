@@ -2271,7 +2271,7 @@ html[data-mode="dark"] .date-field input[type="date"] { color-scheme: dark; }
 .panel-section > .stat-grid { margin-bottom: 0; }
 
 /* API 帮助页：目录固定在右侧悬浮（不进入正文流，与左侧常驻侧栏左右对称）；
-   条目样式对齐 journal 主题导航——左侧 2px 竖向 accent line，hover 半高、
+   条目样式对齐前台导航——左侧 2px 竖向 accent line，hover 半高、
    当前阅读区块满高（is-active 由 admin.js 的滚动监听打标）。
    ≤1100px 无悬浮空间，退回正文顶部的静态目录块（多列平铺）。 */
 .api-toc {

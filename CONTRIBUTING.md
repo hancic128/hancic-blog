@@ -95,7 +95,6 @@ docs: 完善 README 快速开始章节
 
 - 用户可见行为的变化请同步更新 `README.md` 或对应 `docs/*.md`
 - 主题相关改动请更新 `docs/theme-guide.md`
-- 部署相关改动请更新 `docs/deploy-sh.md`
 
 ## 行为准则
 

@@ -32,6 +32,38 @@
 {% endif %}
 </head>
 <body>
+<div class="page-loading" aria-hidden="true"></div>
+<script>/* 整页跳转的加载动画「续接」：来源页面点击同源链接/提交表单时把起始时间写进 sessionStorage，
+   新文档解析到这里就立刻恢复加载态（进度条 + spinner + 遮罩），并补足最短可见时长——
+   否则 SSR 太快，动画在跳转瞬间就没了，用户看不到。
+   收尾由这里的定时器负责（main.js 遇到续接标记不插手）。 */
+(function () {
+  var MIN_MS = 400;
+  var KEY = 'front-nav-loading-at';
+  var at;
+  try { at = Number(sessionStorage.getItem(KEY)); } catch (e) { return; }
+  if (!at) return;
+  var elapsed = Date.now() - at;
+  // 超过 10s 视为上一次跳转的残留（如长按返回），直接作废
+  if (elapsed > 10000) {
+    try { sessionStorage.removeItem(KEY); } catch (e) { /* 忽略 */ }
+    return;
+  }
+  var bar = document.querySelector('.page-loading');
+  if (!bar) return;
+  var left = MIN_MS - elapsed;
+  if (left <= 0) {
+    try { sessionStorage.removeItem(KEY); } catch (e) { /* 忽略 */ }
+    return;
+  }
+  document.documentElement.classList.add('is-navigating');
+  bar.classList.add('is-loading');
+  setTimeout(function () {
+    document.documentElement.classList.remove('is-navigating');
+    bar.classList.remove('is-loading');
+    try { sessionStorage.removeItem(KEY); } catch (e) { /* 忽略 */ }
+  }, left);
+})()</script>
 <a class="skip-link" href="#main">跳到正文</a>
 
 {# ===== 报头：黑条工具行 + 红块报头 + 栏目导航 ===== #}

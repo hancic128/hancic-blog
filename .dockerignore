@@ -10,7 +10,6 @@ data*/
 .git/
 # 开发与文档（镜像不需要）
 .superpowers/
-design-system/
 e2e/
 tests/
 docs/

@@ -9,7 +9,7 @@
 |---|---|
 | RSS / Atom 订阅源 | 全站 `/feed.xml`、`/atom.xml`；分类 `/category/{slug}/feed.xml|atom.xml`；专栏 `/column/{slug}/feed.xml|atom.xml` |
 | 订阅总览页 | 前台 `/subscribe`（RSS 与邮件订阅任一开启即可访问），列出各范围订阅链接与邮件订阅表单 |
-| 入口 | 首页右侧栏「最热专栏」上方的「订阅更新」按钮（所有主题）、各主题页脚「订阅」链接；`<head>` 输出 RSS / Atom 自动发现 |
+| 入口 | 首页右侧栏「最热专栏」上方的「订阅更新」按钮（所有主题）；`economist` 页脚另有 RSS / Atom 链接；`<head>` 输出 RSS / Atom 自动发现 |
 | 邮件订阅 | 阿里云邮件推送 DirectMail / 腾讯云邮件推送 SES 两套服务商；订阅确认、新文章通知、测试邮件 |
 | 后台 | 「订阅管理」（`/admin/subscriptions`）：开关、服务商配置、测试发送、订阅者与发送记录 |
 
@@ -37,7 +37,7 @@
 ### 订阅总览页 `/subscribe` 与入口
 
 - 页面列出：全部文章、各分类、各专栏的 RSS / Atom 链接（开启 RSS 时）；邮件订阅表单（开启邮件订阅时）。
-- 入口可见性：首页侧栏 / 页脚的「订阅更新」按钮在 `site.feed.enabled or site.email_sub.enabled` 任一开启时显示；
+- 入口可见性：首页侧栏的「订阅更新」按钮在 `site.feed.enabled or site.email_sub.enabled` 任一开启时显示（页脚不再重复放置该按钮）；
   `site.feed` 与 `site.email_sub` 两个上下文对象由站点设置注入，主题据此渲染。
 - 页面上「订阅范围」按**全部文章 / 分类 / 专栏**三组层级展示，**三组互斥**：
   - 勾选任一组后，其余组的选项会被前端脚本清空并禁用（初始回填按 全部 > 分类 > 专栏 取一组）；

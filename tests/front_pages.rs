@@ -1057,6 +1057,91 @@ async fn post_comments_follow_admin_toggle() {
     assert!(html.contains(" 评论"), "开启后列表页应显示评论数");
 }
 
+/// 所有内置主题都必须支持评论系统：详情页嵌入 remark42 评论区，
+/// 列表页显示评论数。新增主题若未接入评论会被本用例挡住。
+#[tokio::test]
+async fn all_builtin_themes_support_comments() {
+    for theme in ["default", "economist", "medium", "modern"] {
+        let mut cfg = common::test_config(&format!("front-comments-theme-{theme}"));
+        cfg.comments_site_id = "example.test".into();
+        common::copy_recursive(
+            &format!("{}/themes", env!("CARGO_MANIFEST_DIR")),
+            &cfg.data_dir.join("themes"),
+        );
+        let pool = db::init(&cfg.data_dir).await.unwrap();
+        hancic::services::settings::set(&pool, "active_theme", theme)
+            .await
+            .unwrap();
+        hancic::services::settings::set(&pool, "comments_enabled", "1")
+            .await
+            .unwrap();
+        let app = hancic::app(cfg).await.unwrap();
+        let id = create_published_post(&pool, "主题评论测试文章", None, vec![]).await;
+        let post = posts::get_post(&pool, id).await.unwrap().unwrap();
+        let url = format!("/post/{}", post.uuid);
+
+        let (status, html) = get_html(&app, &url).await;
+        assert_eq!(status, StatusCode::OK, "主题 {theme} 文章页应正常渲染");
+        assert!(
+            html.contains("id=\"remark42\""),
+            "主题 {theme} 文章页应嵌入评论组件"
+        );
+        assert!(
+            html.contains("data-host=\"https://example.test/comments\""),
+            "主题 {theme} 的评论宿主应由 site_url 派生"
+        );
+        assert!(html.contains("data-site=\"example.test\""));
+
+        let (status, html) = get_html(&app, "/").await;
+        assert_eq!(status, StatusCode::OK, "主题 {theme} 首页应正常渲染");
+        assert!(html.contains(" 评论"), "主题 {theme} 首页列表应显示评论数");
+    }
+}
+
+/// 所有内置主题的所有页面都带统一的加载动画：加载节点 + 内联续接脚本 + 主题样式/脚本。
+#[tokio::test]
+async fn all_builtin_themes_have_unified_page_loading() {
+    for theme in ["default", "economist", "medium", "modern"] {
+        let cfg = common::test_config(&format!("front-loading-theme-{theme}"));
+        common::copy_recursive(
+            &format!("{}/themes", env!("CARGO_MANIFEST_DIR")),
+            &cfg.data_dir.join("themes"),
+        );
+        let pool = db::init(&cfg.data_dir).await.unwrap();
+        hancic::services::settings::set(&pool, "active_theme", theme)
+            .await
+            .unwrap();
+        create_published_post(&pool, "加载动画测试文章", None, vec![]).await;
+        let app = hancic::app(cfg).await.unwrap();
+
+        for uri in ["/", "/archives", "/subscribe"] {
+            let (status, html) = get_html(&app, uri).await;
+            assert_eq!(status, StatusCode::OK, "主题 {theme} {uri} 应正常渲染");
+            assert!(
+                html.contains("class=\"page-loading\""),
+                "主题 {theme} {uri} 应包含统一的加载动画节点"
+            );
+            assert!(
+                html.contains("front-nav-loading-at"),
+                "主题 {theme} {uri} 应内联加载态续接脚本"
+            );
+        }
+
+        let (status, js) = get_html(&app, &format!("/theme/{theme}/static/main.js")).await;
+        assert_eq!(status, StatusCode::OK);
+        assert!(
+            js.contains("page-loading"),
+            "主题 {theme} main.js 应触发统一加载动画"
+        );
+        let (status, css) = get_html(&app, &format!("/theme/{theme}/static/style.css")).await;
+        assert_eq!(status, StatusCode::OK);
+        assert!(
+            css.contains(".page-loading.is-loading"),
+            "主题 {theme} style.css 应定义统一加载动画"
+        );
+    }
+}
+
 #[tokio::test]
 async fn theme_assets_lazy_load_code_libs_and_serve_compressed() {
     let (app, _pool) = test_app("front-assets").await;
@@ -1068,11 +1153,11 @@ async fn theme_assets_lazy_load_code_libs_and_serve_compressed() {
     assert!(!html.contains("highlight.min.js"));
     assert!(!html.contains("mermaid.min.js"));
 
-    // main.js 含按需加载与导航进度条逻辑
+    // main.js 含按需加载与统一页面加载动画逻辑
     let (status, js) = get_html(&app, "/theme/default/static/main.js").await;
     assert_eq!(status, StatusCode::OK);
     assert!(js.contains("loadThemeScript"));
-    assert!(js.contains("nav-progress"));
+    assert!(js.contains("page-loading"));
 
     // Accept-Encoding 带 gzip 时文本响应应被压缩
     let res = app

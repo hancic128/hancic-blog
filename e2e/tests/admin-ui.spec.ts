@@ -17,7 +17,7 @@ test("后台侧栏折叠按钮位于侧栏内且可折叠", async ({ page }) => 
   await expect(shell).not.toHaveClass(/side-collapsed/);
 });
 
-test("帮助页目录固定在右侧悬浮（journal 同款竖线），滚动高亮当前区块且不遮挡正文", async ({ page }) => {
+test("帮助页目录固定在右侧悬浮（竖向 accent 线），滚动高亮当前区块且不遮挡正文", async ({ page }) => {
   await loginAsAdmin(page);
   await page.goto("/admin/help");
 

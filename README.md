@@ -32,6 +32,7 @@ hancic（寒蝉）用 Rust 编写，以 SQLite 为存储，后端一次编译为
   - 文章详情显示发布/更新时间、所属分类/专栏/标签
   - 主题切换（亮/暗/跟随系统）与配色切换
   - 移动端响应式，适配手机浏览
+  - 页面切换统一加载动画（顶部进度条 + 居中 spinner + 遮罩，跨页续接最短 400ms）
   - 站点搜索（SQLite FTS5）
   - 已接入 remark42 时，文章列表 / 详情显示评论数（首页、归档、分类、标签、专栏、搜索）
 - **后台管理**（`/admin`）：
@@ -55,7 +56,7 @@ hancic（寒蝉）用 Rust 编写，以 SQLite 为存储，后端一次编译为
 |---|---|---|
 | 站点名称 | `我的博客`（`config.toml` 的 `site_name` 仅在数据库尚无设置时兜底） | 后台「站点设置」 |
 | 后台密码 | **无预设密码**，首次访问 `/admin/setup` 设置（≥8 位） | `/admin/setup` |
-| 前台主题 | `default`（内置 default / modern / medium / journal / economist 五套） | 后台「主题管理」 |
+| 前台主题 | `default`（内置 default / modern / medium / economist 四套） | 后台「主题管理」 |
 | 导航 | 首页 / 文章 / 专栏 / 轨迹 / 说说 / 关于 | 后台「站点设置」可增删排序、行尾眼睛隐藏某项 |
 | 时区 | `Asia/Shanghai`（阅读统计按该时区自然日分组） | 后台「系统设置」 |
 | 运行配置 | 见 `config.example.toml`（端口 / 数据目录 / 上传限制等） | 复制为 `config.toml` 后按需修改 |
@@ -90,7 +91,7 @@ docker build -t hancic .
 docker run -d --name hancic -p 8090:8090 -v "$(pwd)/data:/data" hancic
 ```
 
-镜像已内置 `default` / `modern` / `medium` / `journal` / `economist` 五套主题，首次启动自动同步到数据目录。
+镜像已内置 `default` / `modern` / `medium` / `economist` 四套主题，首次启动自动同步到数据目录。
 
 ### Docker Compose 部署
 
@@ -111,8 +112,6 @@ docker compose build && docker compose up -d
 - **健康检查**：内置 `/api/health` 探测，`docker compose ps` 可查看健康状态
 - **资源限制**：默认限制 1 CPU / 256M 内存（静态博客足够；上传/备份时留足余量）
 - **自动更新**：打 tag 发布后 CI 自动构建并推送新镜像，服务器上 `docker compose pull && docker compose up -d` 即可升级
-
-> 生产部署/回滚（含镜像中转、健康轮询、回滚）请使用 `scripts/deploy-sh.sh`，详见 [docs/deploy-sh.md](docs/deploy-sh.md)。
 
 ## ⚙️ 配置
 
@@ -139,13 +138,13 @@ docker compose build && docker compose up -d
 ### 📬 文章订阅（RSS / Atom / 邮件订阅）
 
 RSS / Atom 订阅源（全站 / 分类 / 专栏，不提供标签订阅源）与邮件订阅（阿里云 DirectMail / 腾讯云 SES）由后台「订阅管理」页统一配置；
-前台 `/subscribe` 为订阅总览页，首页侧栏与各主题页脚有订阅入口。路由、订阅流程、服务商配置、腾讯云 SES 模板与排错详见
+前台 `/subscribe` 为订阅总览页，首页侧栏有「订阅更新」入口。路由、订阅流程、服务商配置、腾讯云 SES 模板与排错详见
 **[文章订阅](docs/subscription.md)**。
 
 ## 🎨 主题
 
 主题系统基于 [Tera](https://keats.github.io/tera/) 模板。每个主题是 `themes/<name>/` 目录，包含 `theme.toml` 元信息、`templates/` 与 `static/`。
-内置五套主题，后台「主题管理」支持在线切换、导入（zip）与卸载；任意前台页面加 `?theme_preview=<name>` 可只读预览。
+内置四套主题，后台「主题管理」支持在线切换、导入（zip）与卸载；任意前台页面加 `?theme_preview=<name>` 可只读预览。
 主题说明与截图见 **[内置主题](docs/themes.md)**，开发新主题参考 [docs/theme-guide.md](docs/theme-guide.md)。
 
 | 主题 | 风格 | 首页截图 |
@@ -153,7 +152,6 @@ RSS / Atom 订阅源（全站 / 分类 / 专栏，不提供标签订阅源）与
 | `default` | 经典简洁（默认） | [![default 主题](docs/themes/theme-default.png)](docs/themes/theme-default.png) |
 | `modern` | 现代优雅（衬线标题 + 卡片排版 + 品牌字体） | [![modern 主题](docs/themes/theme-modern.png)](docs/themes/theme-modern.png) |
 | `medium` | Medium 风格极简阅读 | [![medium 主题](docs/themes/theme-medium.png)](docs/themes/theme-medium.png) |
-| `journal` | 侧栏日志（左侧常驻侧栏 + 右侧目录） | [![journal 主题](docs/themes/theme-journal.png)](docs/themes/theme-journal.png) |
 | `economist` | 《经济学人》式报纸版面 | [![economist 主题](docs/themes/theme-economist.png)](docs/themes/theme-economist.png) |
 
 > 截图录自本地演示实例（中性示例数据），首页全页、亮色模式、1280 宽视口；实际界面以在线预览 / 自行部署后为准。
@@ -167,7 +165,6 @@ RSS / Atom 订阅源（全站 / 分类 / 专栏，不提供标签订阅源）与
 | [docs/subscription.md](docs/subscription.md) | 文章订阅：RSS / Atom 订阅源、邮件订阅、服务商与腾讯云 SES 模板 |
 | [docs/themes.md](docs/themes.md) | 内置主题介绍与截图 |
 | [docs/theme-guide.md](docs/theme-guide.md) | 主题开发指南 |
-| [docs/deploy-sh.md](docs/deploy-sh.md) | 生产部署/回滚手册 |
 | [docs/ai-integration.md](docs/ai-integration.md) | REST API 与 MCP Server 集成说明 |
 
 ## 🗂 目录结构
