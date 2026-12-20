@@ -16,13 +16,14 @@
 
 use crate::error::AppError;
 use crate::services::analytics;
+use crate::services::posts;
 // 区间解析与回填用后台的辅助函数（`admin::stats`），与仪表盘同一套语义
 use crate::AppState;
 use crate::admin::stats as admin_stats;
 use axum::extract::{OriginalUri, Query, State};
 use axum::response::Response;
 use serde_json::json;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use tower_sessions::Session;
 
 /// 来源域名明细显示条数。
@@ -97,7 +98,7 @@ async fn fill(
     ctx.insert("browsers", &Vec::<serde_json::Value>::new());
     ctx.insert("os_list", &Vec::<serde_json::Value>::new());
     ctx.insert("domains", &Vec::<serde_json::Value>::new());
-    ctx.insert("paths", &Vec::<serde_json::Value>::new());
+    ctx.insert("referer_pages", &Vec::<serde_json::Value>::new());
     ctx.insert("keywords", &Vec::<serde_json::Value>::new());
     ctx.insert("internal_links", &Vec::<serde_json::Value>::new());
     ctx.insert("post_sources", &Vec::<serde_json::Value>::new());
@@ -121,7 +122,7 @@ async fn fill(
     let browsers = analytics::by_browser(&state.db, from, to, tz).await?;
     let os = analytics::by_os(&state.db, from, to, tz).await?;
     let domains = analytics::by_referer_domain(&state.db, from, to, tz, TOP_DOMAINS).await?;
-    let paths = analytics::by_referer_path(&state.db, from, to, tz, TOP_PATHS).await?;
+    let referer_pages = analytics::by_referer_page(&state.db, from, to, tz, TOP_PATHS).await?;
     let keywords = analytics::search_keywords(&state.db, from, to, tz, TOP_KEYWORDS).await?;
     let heatmap = analytics::hourly_heatmap(&state.db, from, to, tz).await?;
     let post_sources =
@@ -157,11 +158,89 @@ async fn fill(
     ctx.insert("browsers", &browsers);
     ctx.insert("os_list", &os);
     ctx.insert("domains", &domains);
-    ctx.insert("paths", &paths);
+    // 来源页面：路径需要拼回「域名 + 路径」才能点击跳转；按域名/路径分组。
+    let referer_pages_json: Vec<serde_json::Value> = referer_pages
+        .iter()
+        .map(|p| {
+            let domain = p.domain.trim();
+            let path = p.path.trim();
+            let url = if !domain.is_empty() && path.starts_with('/') && !path.starts_with("//") {
+                format!("https://{domain}{path}")
+            } else {
+                String::new()
+            };
+            let label = if path.is_empty() {
+                "—".to_string()
+            } else if domain.is_empty() {
+                path.to_string()
+            } else {
+                format!("{domain}{path}")
+            };
+            json!({ "domain": domain, "path": path, "label": label, "count": p.count, "url": url })
+        })
+        .collect();
+    ctx.insert("referer_pages", &referer_pages_json);
     ctx.insert("keywords", &keywords);
-    ctx.insert("internal_links", &internal_links);
-    ctx.insert("post_sources", &post_sources);
-    ctx.insert("recent", &recent);
+
+    // 站内互链 / 单篇下钻 / 实时访问流里的文章标题改为跳「博客阅读页」：
+    // 统一按 post_id 查 posts 表拿 uuid/slug，拼 base_path + public_post_path。
+    let mut post_ids: HashSet<i64> = HashSet::new();
+    for l in &internal_links {
+        post_ids.insert(l.to_post_id);
+    }
+    for p in &post_sources {
+        post_ids.insert(p.post_id);
+    }
+    for r in &recent {
+        post_ids.insert(r.post_id);
+    }
+    let mut public_urls: HashMap<i64, String> = HashMap::new();
+    for id in post_ids {
+        if let Ok(Some(post)) = posts::get_post(&state.db, id).await {
+            public_urls.insert(
+                id,
+                format!("{}{}", state.config.base_path, posts::public_post_path(&post)),
+            );
+        }
+    }
+    let url_for = |id: i64| public_urls.get(&id).cloned().unwrap_or_default();
+
+    let internal_links_json: Vec<serde_json::Value> = internal_links
+        .iter()
+        .map(|l| {
+            let mut v = serde_json::to_value(l).unwrap_or_else(|_| json!({}));
+            if let Some(obj) = v.as_object_mut() {
+                obj.insert("from_url".into(), json!(internal_source_url(&state.config.base_path, &l.from_path)));
+                obj.insert("to_url".into(), json!(url_for(l.to_post_id)));
+            }
+            v
+        })
+        .collect();
+    ctx.insert("internal_links", &internal_links_json);
+
+    let post_sources_json: Vec<serde_json::Value> = post_sources
+        .iter()
+        .map(|p| {
+            let mut v = serde_json::to_value(p).unwrap_or_else(|_| json!({}));
+            if let Some(obj) = v.as_object_mut() {
+                obj.insert("url".into(), json!(url_for(p.post_id)));
+            }
+            v
+        })
+        .collect();
+    ctx.insert("post_sources", &post_sources_json);
+
+    let recent_json: Vec<serde_json::Value> = recent
+        .iter()
+        .map(|r| {
+            let mut v = serde_json::to_value(r).unwrap_or_else(|_| json!({}));
+            if let Some(obj) = v.as_object_mut() {
+                obj.insert("url".into(), json!(url_for(r.post_id)));
+            }
+            v
+        })
+        .collect();
+    ctx.insert("recent", &recent_json);
 
     // 图表数据（内嵌 JSON 供 admin.js 画图，走 safe_string 避免 tera 转义）
     let chart_json = json!({
@@ -199,6 +278,21 @@ fn site_domain_of(site_url: &str) -> String {
     // 去掉路径与端口
     let host = without_scheme.split('/').next().unwrap_or(without_scheme);
     host.split(':').next().unwrap_or(host).to_ascii_lowercase()
+}
+
+/// 站内互链的来源页面（referer 的 path）转成本站可点击路径。
+/// 只接受站内绝对路径（以 `/` 开头且非协议相对 URL），并按需补 base_path。
+fn internal_source_url(base_path: &str, from_path: &str) -> String {
+    let path = from_path.trim();
+    if !path.starts_with('/') || path.starts_with("//") {
+        return String::new();
+    }
+    let base = base_path.trim_end_matches('/');
+    if base.is_empty() || path == base || path.starts_with(&format!("{base}/")) {
+        path.to_string()
+    } else {
+        format!("{base}{path}")
+    }
 }
 
 /// 设备类型 key → 中文名。

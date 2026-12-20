@@ -15,6 +15,21 @@
 </div>
 
 <div class="panel">
+  <nav class="api-toc analytics-toc" aria-label="访问分析目录">
+    <h3>目录</h3>
+    <ul>
+      <li><a href="#analytics-traffic">访问量与独立访客</a></li>
+      <li><a href="#analytics-devices">设备构成</a></li>
+      <li><a href="#analytics-browsers">浏览器与操作系统</a></li>
+      <li><a href="#analytics-sources">来源明细</a></li>
+      <li><a href="#analytics-keywords">搜索关键词</a></li>
+      <li><a href="#analytics-heatmap">时段热力</a></li>
+      {% if has_internal_links %}<li><a href="#analytics-internal-links">站内互链</a></li>{% endif %}
+      <li><a href="#analytics-post-sources">单篇来源下钻</a></li>
+      <li><a href="#analytics-recent">实时访问流</a></li>
+    </ul>
+  </nav>
+
   <section class="panel-section">
 <div class="stat-grid analytics-stat-grid">
   <div class="stat-card">
@@ -86,7 +101,7 @@
 </div>
   </section>
 
-  <section class="panel-section">
+  <section class="panel-section" id="analytics-traffic">
   <h2>访问量与独立访客 <small class="muted">{% if all %}全部时间{% else %}{{ from }} ~ {{ to }}{% endif %}（站点时区自然日）</small></h2>
   <form class="filter-bar" method="get" action="{{ base_path }}/admin/analytics">
     <div class="date-picker">
@@ -112,7 +127,7 @@
   <div class="chart-wrap"><canvas id="analytics-trend" role="img" aria-label="访问量与独立访客趋势折线图"></canvas></div>
   </section>
 
-  <section class="panel-section">
+  <section class="panel-section" id="analytics-devices">
   <h2>设备构成 <small class="muted">按 User-Agent 解析，已剔除爬虫</small></h2>
   {% if devices %}
   <div class="analytics-split">
@@ -138,7 +153,7 @@
   {% endif %}
   </section>
 
-  <section class="panel-section">
+  <section class="panel-section" id="analytics-browsers">
   <h2>浏览器与操作系统</h2>
   <div class="analytics-split">
     <div>
@@ -174,7 +189,7 @@
   </div>
   </section>
 
-  <section class="panel-section">
+  <section class="panel-section" id="analytics-sources">
   <h2>来源明细 <small class="muted">完整域名（不做平台归类）</small></h2>
   {% if domains %}
   <table class="data-table">
@@ -189,15 +204,17 @@
       {% endfor %}
     </tbody>
   </table>
-  {% if paths %}
+  {% if referer_pages %}
   <h3 class="analytics-subtitle">来源页面（对方站点的具体路径）</h3>
   <table class="data-table analytics-path-table">
-    <thead><tr><th>#</th><th>来源路径</th><th>阅读</th></tr></thead>
+    <thead><tr><th>#</th><th>来源页面</th><th>阅读</th></tr></thead>
     <tbody>
-      {% for p in paths %}
+      {% for p in referer_pages %}
       <tr>
         <td class="muted">{{ loop.index }}</td>
-        <td class="analytics-path">{{ p.key if p.key else "—" }}</td>
+        <td class="analytics-path">
+          {% if p.url %}<a href="{{ p.url }}" target="_blank" rel="noopener noreferrer" title="{{ p.url }}">{{ p.label }}</a>{% else %}{{ p.label }}{% endif %}
+        </td>
         <td class="muted">{{ p.count }}</td>
       </tr>
       {% endfor %}
@@ -213,7 +230,7 @@
   {% endif %}
   </section>
 
-  <section class="panel-section">
+  <section class="panel-section" id="analytics-keywords">
   <h2>搜索关键词 <small class="muted">读者在搜什么</small></h2>
   {% if keywords %}
   <table class="data-table">
@@ -239,14 +256,14 @@
   {% endif %}
   </section>
 
-  <section class="panel-section">
+  <section class="panel-section" id="analytics-heatmap">
   <h2>时段热力 <small class="muted">星期 × 小时（站点时区）</small></h2>
   <div class="heatmap" id="heatmap" role="img" aria-label="按星期与小时分布的访问热力图"></div>
   <p class="muted">颜色越深表示该时段访问越多——可据此判断读者活跃时间，决定什么时候发文效果最好</p>
   </section>
 
   {% if has_internal_links %}
-  <section class="panel-section">
+  <section class="panel-section" id="analytics-internal-links">
   <h2>站内互链 <small class="muted">哪篇文章引荐了哪篇</small></h2>
   <table class="data-table">
     <thead><tr><th>#</th><th>来源页面</th><th>引荐至</th><th>次数</th></tr></thead>
@@ -254,8 +271,8 @@
       {% for l in internal_links %}
       <tr>
         <td class="muted">{{ loop.index }}</td>
-        <td class="analytics-path">{{ l.from_path if l.from_path else "（首页）" }}</td>
-        <td><a href="{{ base_path }}/admin/posts/{{ l.to_post_id }}/edit">{{ l.to_title }}</a></td>
+        <td class="analytics-path">{% if l.from_url %}<a href="{{ l.from_url }}" target="_blank" rel="noopener noreferrer" title="{{ l.from_path if l.from_path else '首页' }}">{{ l.from_path if l.from_path else "（首页）" }}</a>{% else %}{{ l.from_path if l.from_path else "（首页）" }}{% endif %}</td>
+        <td>{% if l.to_url %}<a href="{{ l.to_url }}" target="_blank" rel="noopener noreferrer">{{ l.to_title }}</a>{% else %}{{ l.to_title }}{% endif %}</td>
         <td class="muted">{{ l.count }}</td>
       </tr>
       {% endfor %}
@@ -264,7 +281,7 @@
   </section>
   {% endif %}
 
-  <section class="panel-section">
+  <section class="panel-section" id="analytics-post-sources">
   <h2>单篇来源下钻 <small class="muted">每篇文章的流量来自哪里</small></h2>
   {% if post_sources %}
   <table class="data-table">
@@ -272,7 +289,7 @@
     <tbody>
       {% for p in post_sources %}
       <tr>
-        <td><a href="{{ base_path }}/admin/posts/{{ p.post_id }}/edit">{{ p.title }}</a></td>
+        <td>{% if p.url %}<a href="{{ p.url }}" target="_blank" rel="noopener noreferrer">{{ p.title }}</a>{% else %}{{ p.title }}{% endif %}</td>
         <td>{{ p.label }}</td>
         <td class="muted">{{ p.count }}</td>
       </tr>
@@ -289,7 +306,7 @@
   {% endif %}
   </section>
 
-  <section class="panel-section">
+  <section class="panel-section" id="analytics-recent">
   <h2>实时访问流 <small class="muted">最近 {{ recent | length }} 条</small></h2>
   {% if recent %}
   <table class="data-table">
@@ -298,7 +315,7 @@
       {% for r in recent %}
       <tr>
         <td class="muted" title="{{ r.at }}">{{ r.ago }}</td>
-        <td><a href="{{ base_path }}/admin/posts/{{ r.post_id }}/edit">{{ r.post_title }}</a></td>
+        <td>{% if r.url %}<a href="{{ r.url }}" target="_blank" rel="noopener noreferrer">{{ r.post_title }}</a>{% else %}{{ r.post_title }}{% endif %}</td>
         <td>{{ r.device if r.device else "—" }}</td>
         <td>{{ r.browser if r.browser else "—" }}</td>
         <td>{{ r.os if r.os else "—" }}</td>

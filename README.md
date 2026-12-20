@@ -12,6 +12,7 @@
 - **阅读体验**：全文搜索（FTS5）、日历热力图、亮暗主题、移动端响应式
 - **后台**：仪表盘与访问分析、分类/专栏/主题管理、站点设置、备份恢复、Halo 数据迁移
 - **开放**：REST API + MCP Server，可被 AI 工具直接调用
+- **评论**：可接 remark42，文章显示评论数，后台「评论审核」集中处理待审/已发布评论
 
 [![Deploy](https://github.com/hancic128/hancic-blog/actions/workflows/deploy.yml/badge.svg)](https://github.com/hancic128/hancic-blog/actions/workflows/deploy.yml)
 
@@ -31,9 +32,11 @@ hancic（寒蝉）用 Rust 编写，以 SQLite 为存储，后端一次编译为
   - 主题切换（亮/暗/跟随系统）与配色切换
   - 移动端响应式，适配手机浏览
   - 站点搜索（SQLite FTS5）
+  - 已接入 remark42 时，文章列表 / 详情显示评论数（首页、归档、分类、标签、专栏、搜索）
 - **后台管理**（`/admin`）：
-  - 仪表盘与阅读统计（含 IP 地域分布）
-  - 访问分析（独立访客 / 设备构成 / 来源明细 / 搜索关键词 / 时段热力 / 站内互链 / 单篇下钻）
+  - 仪表盘与阅读统计（含 IP 地域分布；阅读/点赞/评论趋势，按阅读/点赞/评论排行）
+  - 访问分析（独立访客 / 设备构成 / 来源明细 / 搜索关键词 / 时段热力 / 站内互链 / 单篇下钻 / 实时访问流）
+  - **评论审核**（`/admin/comments`）：接入 remark42 的待审/已发布评论，批准 / 删除；文章排行、来源下钻等链接直接打开博客阅读页
   - 文章/说说/附件库管理
   - 分类标签、专栏管理（拖拽式编排文章）
   - 站点设置（导航、社交链接、联系卡片、友情链接、Logo）
@@ -124,6 +127,25 @@ docker compose build && docker compose up -d
 | `upload_max_*` | 10M / 100M / 50M | 图片/视频/文件上传上限 |
 
 站点名称、导航、社交链接等运行时设置均在后台「设置」页维护（存储在数据库中）。
+
+### 💬 评论系统（可选，remark42）
+
+评论引擎不在本二进制内；博客可以与同域子路径部署的 [remark42](https://remark42.com/) 配合使用（`/comments/`）。
+本仓库的 `economist` 主题支持在文章页嵌入评论框（按主题模板里的 `post.id` 白名单开放；当前只对选定文章启用），
+并在文章列表/详情与后台显示评论数；审核统一在后台侧栏 **「评论审核」**（`/admin/comments`）进行。
+
+相关环境变量（生产由部署侧注入，`config.toml` 同名小写字段可作兜底；环境变量非空时覆盖）：
+
+| 环境变量 | 说明 |
+|---|---|
+| `SITE_URL` | 站点公开地址（canonical / OG / 评论计数线程 URL 用），如 `https://blog.example.com` |
+| `COMMENTS_API_URL` | 博客服务端访问 remark42 的地址（如 `http://host.docker.internal:8091`）；用于评论计数与后台审核 |
+| `COMMENTS_SITE_ID` | remark42 的 `SITE`（站点标识） |
+| `COMMENTS_ADMIN_PASSWD` | remark42 的 `ADMIN_PASSWD`，**仅服务端调用管理 API 用**；不要写进仓库或镜像，浏览器不会拿到它 |
+
+评论数只统计已批准评论（与 remark42 公共计数接口同口径）；待审评论只在后台「评论审核」页可见。
+未配置 `COMMENTS_*` 时，文章列表评论数显示为 0，后台审核页显示配置提示，博客其它功能不受影响。
+`economist` 主题评论组件会跟随博客当前亮暗模式并同步主题配色（`REMARK42.changeTheme`）。
 
 ## 🎨 主题
 

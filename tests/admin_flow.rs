@@ -91,7 +91,7 @@ async fn dashboard_requires_login_and_shows_counts() {
         "版本徽章应为「vX.Y.Z」格式，实际 {ver_text:?}"
     );
     assert!(html.contains("admin-nav-item active"), "仪表盘导航项应高亮");
-    assert!(html.contains("阅读 / 点赞趋势"), "仪表盘应含趋势图区块");
+    assert!(html.contains("阅读 / 点赞 / 评论趋势"), "仪表盘应含趋势图区块");
     assert!(html.contains("window.chartData"), "仪表盘应输出趋势数据");
 
     // 后台页禁止缓存（M19）

@@ -80,11 +80,22 @@
       </div>
     </div>
   </div>
+  <div class="stat-card">
+    <div class="stat-row">
+      <span class="stat-icon" aria-hidden="true">
+        <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+      </span>
+      <div>
+        <div class="stat-num">{{ stats.total_comments }}</div>
+        <div class="stat-label">总评论</div>
+      </div>
+    </div>
+  </div>
 </div>
   </section>
 
   <section class="panel-section">
-  <h2>阅读 / 点赞趋势 <small class="muted">{% if all %}全部时间{% else %}{{ from }} ~ {{ to }}{% endif %}（站点时区自然日）</small></h2>
+  <h2>阅读 / 点赞 / 评论趋势 <small class="muted">{% if all %}全部时间{% else %}{{ from }} ~ {{ to }}{% endif %}（站点时区自然日）</small></h2>
   <form class="filter-bar" method="get" action="{{ base_path }}/admin">
     <div class="date-picker">
       <input type="text" name="from" class="date-input" value="{{ from }}" placeholder="YYYY-MM-DD" aria-label="开始日期" autocomplete="off">
@@ -106,7 +117,7 @@
     <a class="quick-range{% if active_days == 60 %} active{% endif %}" href="?days=60">最近60天</a>
     <a class="quick-range{% if active_days == 90 %} active{% endif %}" href="?days=90">最近90天</a>
   </form>
-  <div class="chart-wrap"><canvas id="trend" role="img" aria-label="阅读量与点赞数趋势折线图"></canvas></div>
+  <div class="chart-wrap"><canvas id="trend" role="img" aria-label="阅读量、点赞数与评论数趋势折线图"></canvas></div>
   </section>
 
   <section class="panel-section">
@@ -115,21 +126,22 @@
     <div class="ranking-metric" role="group" aria-label="排行指标">
       <a class="ranking-metric-btn{% if ranking_metric == "views" %} active{% endif %}" href="{{ ranking_views_href }}">阅读量</a>
       <a class="ranking-metric-btn{% if ranking_metric == "likes" %} active{% endif %}" href="{{ ranking_likes_href }}">点赞量</a>
+      <a class="ranking-metric-btn{% if ranking_metric == "comments" %} active{% endif %}" href="{{ ranking_comments_href }}">评论量</a>
     </div>
   </div>
   {% if posts %}
   <table class="data-table ranking-table">
     <thead>
-      <tr><th>#</th><th>标题</th><th class="{% if ranking_metric == "views" %}active{% endif %}">阅读量</th><th class="{% if ranking_metric == "likes" %}active{% endif %}">点赞量</th><th>评论</th></tr>
+      <tr><th>#</th><th>标题</th><th class="{% if ranking_metric == "views" %}active{% endif %}">阅读量</th><th class="{% if ranking_metric == "likes" %}active{% endif %}">点赞量</th><th class="{% if ranking_metric == "comments" %}active{% endif %}">评论量</th></tr>
     </thead>
     <tbody>
       {% for p in posts %}
       <tr>
         <td class="muted">{{ loop.index }}</td>
-        <td><a href="{{ base_path }}/admin/posts/{{ p.id }}/edit">{{ p.title }}</a></td>
+        <td><a href="{{ p.url }}" target="_blank" rel="noopener noreferrer">{{ p.title }}</a></td>
         <td class="{% if ranking_metric == "views" %}active{% endif %}">{{ p.views }}</td>
         <td class="{% if ranking_metric == "likes" %}active{% endif %}">{{ p.like_count }}</td>
-        <td class="muted">{{ p.comment_count }}</td>
+        <td class="{% if ranking_metric == "comments" %}active{% endif %}">{{ p.comment_count }}</td>
       </tr>
       {% endfor %}
     </tbody>
@@ -137,8 +149,8 @@
   {% else %}
   <div class="empty-state">
     <span class="empty-icon"><svg xmlns="http://www.w3.org/2000/svg" width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg></span>
-    <p class="empty-title">暂无阅读记录</p>
-    <p class="empty-desc">所选范围内没有文章被阅读</p>
+    <p class="empty-title">{% if ranking_metric == "comments" %}暂无评论{% else %}暂无阅读记录{% endif %}</p>
+    <p class="empty-desc">{% if ranking_metric == "comments" %}所选范围内没有带评论的文章{% else %}所选范围内没有文章被阅读{% endif %}</p>
   </div>
   {% endif %}
   </section>

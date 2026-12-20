@@ -1118,6 +1118,7 @@
       accent: readCssVar('--accent', isLight ? '#059669' : '#10b981'),
       accentFill: readCssVar('--accent-glow', 'rgba(16, 185, 129, 0.12)'),
       second: readCssVar('--ink-500', isLight ? '#64748B' : '#7E8BA6'),
+      third: readCssVar('--amber-500', isLight ? '#D97706' : '#F59E0B'),
       grid: isLight ? 'rgba(0,0,0,0.06)' : 'rgba(255,255,255,0.05)',
       tick: readCssVar('--ink-400', isLight ? '#94A3B8' : '#5B6B8C')
     };
@@ -1130,6 +1131,10 @@
     chart.data.datasets[0].pointBackgroundColor = p.accent;
     chart.data.datasets[1].borderColor = p.second;
     chart.data.datasets[1].pointBackgroundColor = p.second;
+    if (chart.data.datasets[2]) {
+      chart.data.datasets[2].borderColor = p.third;
+      chart.data.datasets[2].pointBackgroundColor = p.third;
+    }
     chart.options.scales.x.grid.color = p.grid;
     chart.options.scales.x.ticks.color = p.tick;
     chart.options.scales.y.grid.color = p.grid;
@@ -1317,6 +1322,14 @@
             pointRadius: 2,
             borderWidth: 2,
             borderDash: [5, 4]
+          }, {
+            label: '评论数',
+            data: window.chartData.comments || [],
+            fill: false,
+            tension: 0.3,
+            pointRadius: 2,
+            borderWidth: 2,
+            borderDash: [2, 3]
           }]
         },
         options: {
@@ -2331,6 +2344,21 @@
     scroller.addEventListener('scroll', markActive, { passive: true });
     window.addEventListener('resize', markActive);
     markActive();
+  })();
+
+  // ---- 访问分析页悬浮目录：滚动后才显示（沿用 .api-toc 的固定样式与高亮） ----
+  (function () {
+    'use strict';
+    var toc = document.querySelector('.analytics-toc');
+    if (!toc) return;
+    var scroller = document.querySelector('.admin-main') || document.scrollingElement || document.documentElement;
+    function update() {
+      var top = scroller === document.documentElement ? (window.scrollY || 0) : scroller.scrollTop;
+      toc.classList.toggle('is-visible', top > 240);
+    }
+    scroller.addEventListener('scroll', update, { passive: true });
+    window.addEventListener('resize', update);
+    update();
   })();
 
   // ---- 地区分布：省份明细分页弹窗 ----

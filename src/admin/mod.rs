@@ -7,6 +7,8 @@
 
 use crate::AppState;
 use crate::error::AppError;
+use crate::models::{Post, PostStatus, PostType};
+use crate::services::posts as posts_service;
 use crate::services::{settings as settings_service, stats as stats_service};
 use crate::{auth, session};
 use axum::Router;
@@ -519,6 +521,43 @@ fn ranking_href(query: &HashMap<String, String>, metric: &str) -> String {
     format!("?{}", params.join("&"))
 }
 
+/// 从 remark42 的线程 URL（`.../post/{uuid}`）取文章 UUID。
+/// 评论只开在文章上；URL 可能带部署子路径，所以按 `/post/` 分段。
+fn post_uuid_from_thread_url(url: &str) -> Option<&str> {
+    let rest = url.split("/post/").nth(1)?;
+    let uuid = rest.split(['/', '?', '#']).next()?;
+    (!uuid.is_empty()).then_some(uuid)
+}
+
+/// 按评论数排行：把 remark42 评论事件按线程 URL 计数，映射回博客文章。
+/// 只含**已发布评论**（pending 不计入，与文章列表评论数同口径）；只统计已发布文章。
+/// 评论系统未配置或不可用时 events 为空，返回空列表（仪表盘降级，不报错）。
+async fn top_posts_by_comment_events(
+    db: &crate::db::Db,
+    events: &[crate::services::comments::CommentEvent],
+    limit: usize,
+) -> Vec<(Post, i64)> {
+    let mut counts: HashMap<String, i64> = HashMap::new();
+    for c in events.iter().filter(|c| !c.pending) {
+        *counts.entry(c.url.clone()).or_insert(0) += 1;
+    }
+    let mut out: Vec<(Post, i64)> = Vec::new();
+    for (url, count) in counts {
+        let Some(uuid) = post_uuid_from_thread_url(&url) else {
+            continue;
+        };
+        let Ok(Some(post)) = posts_service::get_post_by_uuid(db, uuid).await else {
+            continue;
+        };
+        if post.status == PostStatus::Published && post.post_type == PostType::Post {
+            out.push((post, count));
+        }
+    }
+    out.sort_by(|(a, ac), (b, bc)| bc.cmp(ac).then_with(|| a.id.cmp(&b.id)));
+    out.truncate(limit);
+    out
+}
+
 async fn fill_dashboard(
     state: &AppState,
     ctx: &mut Context,
@@ -552,7 +591,19 @@ async fn fill_dashboard(
         .unwrap_or(0);
     ctx.insert("active_days", &active_days);
 
-    // 统计卡使用累计口径；日期范围只控制阅读/点赞趋势。
+    // 评论数据（remark42 管理 API）：趋势 / 评论排行 / 顶部卡片 / 排行里的评论数均用。
+    // 评论系统未配置 → 空列表；请求失败 → 记 warn 并降级为空（不阻塞仪表盘）。
+    let comment_events = match crate::services::comments::recent_comments(&state.config).await {
+        Ok(v) => v,
+        Err(e) => {
+            tracing::warn!("仪表盘读取 remark42 评论失败: {e}");
+            Vec::new()
+        }
+    };
+    // 与文章列表评论数同口径：只统计已发布（非待审）评论。
+    let total_comments = comment_events.iter().filter(|c| !c.pending).count() as i64;
+
+    // 统计卡使用累计口径；日期范围只控制阅读/点赞/评论趋势。
     let summary_all = stats_service::summary(&state.db, None, None, tz).await?;
     let summary = stats_service::summary(&state.db, from.as_deref(), to.as_deref(), tz).await?;
     let (labels, views) = if all {
@@ -589,24 +640,48 @@ async fn fill_dashboard(
         .iter()
         .map(|d| like_counts.get(d.as_str()).copied().unwrap_or(0))
         .collect();
+    // 评论趋势：按站点时区把 remark42 评论时间归入自然日；与阅读/点赞共用横轴。
+    let mut comment_by_day: HashMap<String, i64> = HashMap::new();
+    for c in comment_events.iter().filter(|c| !c.pending) {
+        if let Ok(dt) = DateTime::parse_from_rfc3339(&c.time) {
+            let day = dt.with_timezone(tz).format("%Y-%m-%d").to_string();
+            *comment_by_day.entry(day).or_insert(0) += 1;
+        }
+    }
+    let comment_series: Vec<i64> = labels
+        .iter()
+        .map(|d| comment_by_day.get(d).copied().unwrap_or(0))
+        .collect();
 
-    // 文章排行：累计阅读量/点赞量 Top N，固定展示前 10 不设分页
-    let ranking_metric =
-        stats_service::RankingMetric::from_query(query.get("metric").map(String::as_str));
-    let top =
-        stats_service::top_posts_by_metric(&state.db, ranking_metric, DASHBOARD_TOP_POSTS).await?;
-    ctx.insert("ranking_metric", ranking_metric.as_str());
+    let metric = query.get("metric").map(String::as_str).unwrap_or("views");
+    let ranking_metric = if metric == "comments" {
+        "comments"
+    } else {
+        stats_service::RankingMetric::from_query(Some(metric)).as_str()
+    };
+    let top = if ranking_metric == "comments" {
+        top_posts_by_comment_events(&state.db, &comment_events, DASHBOARD_TOP_POSTS as usize).await
+    } else {
+        stats_service::top_posts_by_metric(
+            &state.db,
+            stats_service::RankingMetric::from_query(Some(ranking_metric)),
+            DASHBOARD_TOP_POSTS,
+        )
+        .await?
+    };
+    ctx.insert("ranking_metric", ranking_metric);
     ctx.insert(
         "ranking_value_label",
-        if ranking_metric == stats_service::RankingMetric::Views {
-            "阅读量"
-        } else {
-            "点赞量"
+        match ranking_metric {
+            "likes" => "点赞量",
+            "comments" => "评论量",
+            _ => "阅读量",
         },
     );
     ctx.insert("ranking_views_href", &ranking_href(query, "views"));
     ctx.insert("ranking_likes_href", &ranking_href(query, "likes"));
-    let top_refs: Vec<&crate::models::Post> = top.iter().map(|(p, _)| p).collect();
+    ctx.insert("ranking_comments_href", &ranking_href(query, "comments"));
+    let top_refs: Vec<&Post> = top.iter().map(|(p, _)| p).collect();
     let comment_counts =
         crate::services::comments::counts_for_posts(&state.config, &top_refs).await;
     ctx.insert(
@@ -620,6 +695,8 @@ async fn fill_dashboard(
                     "like_count": p.like_count,
                     "comment_count": comment_counts.get(&p.id).copied().unwrap_or(0),
                     "ranking_value": value,
+                    // 排行榜标题点击跳到博客阅读页（而不是后台编辑页）
+                    "url": format!("{}{}", state.config.base_path, posts_service::public_post_path(p)),
                 })
             })
             .collect::<Vec<_>>(),
@@ -680,15 +757,17 @@ async fn fill_dashboard(
             "total_attachments": summary_all.total_attachments,
             "total_views": summary_all.total_views,
             "total_likes": total_likes,
+            "total_comments": total_comments,
         }),
     );
     // 内嵌 JSON 供 admin.js 画图：safe_string 标记避免 tera 自动转义破坏脚本。
     // 注意必须走 insert_value——insert 会重新序列化并丢失 safe 标记。
-    // 双数据集：views（阅读）+ likes（点赞），labels 为 UTC 日期横轴。
+    // 三数据集：views（阅读）+ likes（点赞）+ comments（评论），labels 为站点时区自然日。
     let chart_json = json!({
         "labels": labels,
         "views": views,
         "likes": likes,
+        "comments": comment_series,
     })
     .to_string();
     ctx.insert_value("chart_data", tera::Value::safe_string(&chart_json));

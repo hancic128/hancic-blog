@@ -27,6 +27,16 @@ pub struct CountRow {
     pub count: i64,
 }
 
+/// 来源页面明细行：`ref_path` 只有路径，单独拿出来无法构成可点击的 URL；
+/// 这里按 `ref_domain + ref_path` 聚合，供后台「来源页面」表渲染成可点击链接。
+/// （既有 `by_referer_path` 保留给 REST API，保持 `{key,count}` 的兼容形态。）
+#[derive(Debug, Clone, Serialize)]
+pub struct RefererPageRow {
+    pub domain: String,
+    pub path: String,
+    pub count: i64,
+}
+
 /// 独立访客 / 页面浏览概览。
 #[derive(Debug, Clone, Serialize)]
 pub struct VisitorSummary {
@@ -455,6 +465,36 @@ pub async fn by_referer_path(
     limit: i64,
 ) -> AppResult<Vec<CountRow>> {
     grouped_counts(db, "ref_path", from, to, tz, limit).await
+}
+
+/// 来源页面明细（域名 + 路径）：后台「来源明细 → 来源页面」表用。
+/// 过滤掉无路径的直接访问（它们不在页面上，也没有可跳转的目标）。
+pub async fn by_referer_page(
+    db: &Db,
+    from: Option<&str>,
+    to: Option<&str>,
+    tz: &Tz,
+    limit: i64,
+) -> AppResult<Vec<RefererPageRow>> {
+    let filter = Filter::new(from, to, tz, false);
+    let sql = format!(
+        "SELECT ref_domain, ref_path, COUNT(*) AS c FROM page_views {}
+         AND ref_path != ''
+         GROUP BY ref_domain, ref_path ORDER BY c DESC, ref_domain ASC, ref_path ASC LIMIT ?",
+        filter.where_sql()
+    );
+    let rows = bind_filter(sqlx::query_as::<_, (String, String, i64)>(&sql), &filter)
+        .bind(limit)
+        .fetch_all(db)
+        .await?;
+    Ok(rows
+        .into_iter()
+        .map(|(domain, path, count)| RefererPageRow {
+            domain,
+            path,
+            count,
+        })
+        .collect())
 }
 
 /// 搜索关键词（读者在搜什么）。
