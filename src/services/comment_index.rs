@@ -528,20 +528,35 @@ pub fn spawn_sync(config: std::sync::Arc<Config>, db: Db) {
         return;
     }
     let interval_secs = config.comments_sync_interval_secs.max(30);
-    tokio::spawn(async move {
-        let mut ticker = tokio::time::interval(Duration::from_secs(interval_secs));
-        loop {
-            ticker.tick().await;
-            match sync_once(&db, &config).await {
-                Ok(o) => tracing::info!(
-                    "评论索引同步完成: mode={} comments={} pending={}",
-                    o.mode,
-                    o.comments,
-                    o.pending
-                ),
-                Err(e) => tracing::warn!("评论索引同步失败（下轮重试）: {e}"),
+    // 用独立线程 + 独立 runtime 承载同步任务：避免把 `&Config` / `&Db` 的借用
+    // 生命周期塞进主 runtime 的 Send 检查（rustc 对 async fn 跨 await 的引用会报
+    // "implementation of Send is not general enough"）。同步本身 I/O 密集，无碍。
+    std::thread::spawn(move || {
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build();
+        let rt = match rt {
+            Ok(rt) => rt,
+            Err(e) => {
+                tracing::warn!("无法启动评论索引同步线程: {e}");
+                return;
             }
-        }
+        };
+        rt.block_on(async move {
+            let mut ticker = tokio::time::interval(Duration::from_secs(interval_secs));
+            loop {
+                ticker.tick().await;
+                match sync_once(&db, &config).await {
+                    Ok(o) => tracing::info!(
+                        "评论索引同步完成: mode={} comments={} pending={}",
+                        o.mode,
+                        o.comments,
+                        o.pending
+                    ),
+                    Err(e) => tracing::warn!("评论索引同步失败（下轮重试）: {e}"),
+                }
+            }
+        });
     });
 }
 
