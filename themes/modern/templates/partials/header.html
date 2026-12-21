@@ -13,6 +13,7 @@
 <meta name="theme-color" content="#1C1B1A">
 <title>{% block title %}{{ page_title | default(value=site.name) }}{% endblock title %}</title>
 <meta name="description" content="{{ page_description | default(value=site.desc) }}">
+{% if site.google_site_verification %}<meta name="google-site-verification" content="{{ site.google_site_verification }}">{% endif %}
 {% if site.feed.enabled %}
 <link rel="alternate" type="application/rss+xml" title="{{ site.name }} · RSS" href="{{ base_path }}/feed.xml">
 <link rel="alternate" type="application/atom+xml" title="{{ site.name }} · Atom" href="{{ base_path }}/atom.xml">

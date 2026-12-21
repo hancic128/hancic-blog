@@ -285,6 +285,32 @@ async fn search_page_is_noindex() {
     assert!(html.contains("<title>搜索：rust · 我的博客</title>"));
 }
 
+/// Google Search Console 的 HTML 标记验证：后台配置 content 值后，
+/// 首页与文章页 head 都输出 google-site-verification meta；未配置时不输出。
+#[tokio::test]
+async fn google_site_verification_meta_rendered_only_when_configured() {
+    let (app, pool) = test_app("seo-google-verify").await;
+    let (status, _, html) = get(&app, "/").await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(
+        !html.contains("google-site-verification"),
+        "未配置验证码时不应输出 meta: {html}"
+    );
+
+    let token = "1De0rOgg5qU-kawtj2y-f8ubCC28awBEmS9cs_8oNOY";
+    settings::set(&pool, "google_site_verification", token)
+        .await
+        .unwrap();
+    let (status, _, html) = get(&app, "/").await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(
+        html.contains(&format!(
+            r#"<meta name="google-site-verification" content="{token}">"#
+        )),
+        "配置后首页应输出 google-site-verification meta: {html}"
+    );
+}
+
 #[test]
 fn ai_assistant_referers_are_classified() {
     use hancic::services::stats::classify_referer;
