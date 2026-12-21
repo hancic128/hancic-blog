@@ -41,6 +41,25 @@ test("首页移动端导航可展开/收起", async ({ page }) => {
   await expect(nav).toBeHidden();
 });
 
+test("移动端首页显示订阅更新入口并可进入订阅页", async ({ page }) => {
+  await page.goto("/");
+  // 窄屏不再隐藏侧栏：订阅更新按钮落在正文下方且可见可点
+  const subscribe = page.locator(".side-subscribe");
+  await expect(subscribe).toBeVisible();
+  await expect(subscribe).toHaveAttribute("href", "/subscribe");
+  await expect(page.locator(".layout-side .side-toc").first()).toBeVisible();
+  const { scrollWidth, clientWidth } = await page.evaluate(() => {
+    const de = document.documentElement;
+    return { scrollWidth: de.scrollWidth, clientWidth: de.clientWidth };
+  });
+  expect(scrollWidth).toBeLessThanOrEqual(clientWidth);
+
+  await subscribe.click();
+  await expect(page).toHaveURL(/\/subscribe$/);
+  await expect(page.locator(".subscribe-page h1")).toHaveText("订阅更新");
+  await expect(page.locator(".subscribe-list").first()).toBeVisible();
+});
+
 test("375px 发布带图说说并前台可见", async ({ page }) => {
   await loginAsAdmin(page);
   await page.goto("/admin/moments");
@@ -117,6 +136,8 @@ test("文章页无横向溢出（375px）", async ({ page }) => {
   const firstPost = page.locator(".post-list-item a[href^='/post/']").first();
   await firstPost.click();
   await expect(page.locator("article.post h1")).toBeVisible();
+  // 侧栏（文章目录等）在移动端同样可见，而不是被 display:none 藏掉
+  await expect(page.locator(".layout-side")).toBeVisible();
   const { scrollWidth, clientWidth } = await page.evaluate(() => {
     const de = document.documentElement;
     return { scrollWidth: de.scrollWidth, clientWidth: de.clientWidth };

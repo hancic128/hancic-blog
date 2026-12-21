@@ -642,7 +642,17 @@ button, a, [role="button"], label { cursor: pointer; }
 
 /* ---------- 响应式 ---------- */
 @media (max-width: 1280px) {
-  .layout-side { display: none; }
+  /* 窄屏（含手机）：侧栏不再隐藏，改为落到正文下方正常文档流——
+     订阅更新、最热专栏、本页导航、文章目录、按月份归档等入口在移动端同样可用 */
+  .layout-side {
+    position: static;
+    width: auto;
+    max-height: none;
+    overflow: visible;
+    margin-top: 2rem;
+    padding-top: 1.5rem;
+    border-top: 1px solid var(--border);
+  }
   .post { padding: 1.8rem 1.4rem; }
   .page, .search-page { padding: 1.6rem 1.4rem; }
 }
@@ -706,6 +716,8 @@ button, a, [role="button"], label { cursor: pointer; }
   }
   .moment-grid { grid-template-columns: repeat(3, 1fr); }
   .post-header h1 { font-size: 1.6rem; }
+  /* 宽表格在窄屏横向滚动，不再把页面撑出横向溢出 */
+  .md-body table { display: block; overflow-x: auto; -webkit-overflow-scrolling: touch; }
 }
 @media (max-width: 480px) {
   .site-main { padding: 1.5rem 1rem 3rem; }

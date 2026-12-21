@@ -1576,6 +1576,8 @@ body.reading-mode .post-adjacent { display: none; }
   .reading-float { inset-block-end: 14px; inset-inline-end: 14px; }
   .site-footer { padding: 28px 16px 22px; }
   .footer-meta { flex-direction: column; gap: 8px; }
+  /* 宽表格在窄屏横向滚动，不再把页面撑出横向溢出 */
+  .md-body table { display: block; overflow-x: auto; -webkit-overflow-scrolling: touch; }
 }
 
 /* ---------- 19. 打印 ---------- */

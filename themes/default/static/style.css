@@ -831,6 +831,8 @@ html[data-mode="dark"] .md-body .hljs-bullet { color: #d2a8ff; }
   .nav-toggle { display: flex; margin-left: auto; }
   .site-main { padding: 1.25rem 1rem 3rem; font-size: 16.5px; }
   .post-adjacent { flex-direction: column; }
+  /* 宽表格在窄屏横向滚动，不再把页面撑出横向溢出 */
+  .md-body table { display: block; overflow-x: auto; -webkit-overflow-scrolling: touch; }
 }
 
 /* ===== 首页聚合：热力图 + 活动时间轴 + 最新文章 ===== */
@@ -972,7 +974,15 @@ html[data-mode="dark"] .tag-link:hover { color: #fff; }
 /* 月份筛选提示（标签页/说说页顶部） */
 .month-filter-note { font-size: .9rem; color: var(--muted); margin: 0 0 1rem; }
 @media (max-width: 1280px) {
-  .layout-side { display: none; }
+  /* 窄屏（含手机）：侧栏不再隐藏，改为落到正文下方正常文档流——
+     订阅更新、最热专栏、本页导航、文章目录、按月份归档等入口在移动端同样可用 */
+  .layout-side {
+    position: static;
+    width: auto;
+    margin-top: 2rem;
+    padding-top: 1.5rem;
+    border-top: 1px solid var(--border);
+  }
 }
 
 /* ===== 发布日历 tooltip（hover 显示日期+记录详情） ===== */
