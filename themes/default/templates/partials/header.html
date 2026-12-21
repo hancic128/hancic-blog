@@ -6,6 +6,7 @@
 <link rel="icon" type="image/x-icon" href="{{ base_path }}/theme/{{ site.active_theme }}/static/favicon.ico">
 <title>{% block title %}{{ page_title | default(value=site.name) }}{% endblock title %}</title>
 <meta name="description" content="{{ page_description | default(value=site.desc) }}">
+{% if site.google_site_verification %}<meta name="google-site-verification" content="{{ site.google_site_verification }}">{% endif %}
 {% if site.feed.enabled %}
 <link rel="alternate" type="application/rss+xml" title="{{ site.name }} · RSS" href="{{ base_path }}/feed.xml">
 <link rel="alternate" type="application/atom+xml" title="{{ site.name }} · Atom" href="{{ base_path }}/atom.xml">

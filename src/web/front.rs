@@ -95,6 +95,7 @@ pub async fn site_context(
             "comments_enabled",
             "rss_enabled",
             "email_sub_enabled",
+            "google_site_verification",
         ],
     )
     .await?;
@@ -270,6 +271,12 @@ pub async fn site_context(
             "email_sub": json!({
                 "enabled": email_sub_enabled,
             }),
+            // Google Search Console 站点验证 meta 标签的 content 值（留空不输出）
+            "google_site_verification": s
+                .get("google_site_verification")
+                .map(String::as_str)
+                .unwrap_or("")
+                .trim(),
             "categories": categories.iter().map(|c| json!({ "slug": c.slug, "name": c.name })).collect::<Vec<_>>(),
             "columns": columns.iter().map(|c| json!({ "slug": c.slug, "name": c.name })).collect::<Vec<_>>(),
         }),

@@ -21,7 +21,7 @@ use tower_sessions::Session;
 /// 站点信息 + 页脚/友情链接 + 悬浮联系方式卡片。
 /// RSS / 邮件订阅开关在独立「订阅」页（`admin::subscriptions`）；
 /// 评论开关已移至「评论」页（`admin::comments`）。
-const FORM_KEYS: [&str; 11] = [
+const FORM_KEYS: [&str; 12] = [
     "site_name",
     "site_desc",
     "site_nav",
@@ -33,6 +33,7 @@ const FORM_KEYS: [&str; 11] = [
     "friend_links",
     "contact_enabled",
     "contact_email",
+    "google_site_verification",
 ];
 
 // ---------- 设置页 ----------
@@ -208,6 +209,18 @@ pub(crate) fn validate(form: &HashMap<String, String>) -> Vec<String> {
             if let Some(msg) = validate_social(social_logos) {
                 errors.push(format!("社交图标：{msg}"));
             }
+        }
+    }
+    // Google Search Console 验证码：可空；非空时只允许字母数字与 - _（贴进 meta content）
+    if let Some(token) = form.get("google_site_verification") {
+        let token = token.trim();
+        if !token.is_empty()
+            && (token.len() > 100
+                || !token
+                    .chars()
+                    .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_'))
+        {
+            errors.push("Google 站点验证码不合法".into());
         }
     }
     errors

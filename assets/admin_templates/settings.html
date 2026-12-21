@@ -56,6 +56,11 @@
       <p class="muted">社交分享卡片图（og:image）；留空则沿用站点 Logo。建议 1200×630，支持 jpg/png/webp</p>
     </div>
     <div class="field">
+      <label for="google-site-verification">Google 站点验证</label>
+      <input id="google-site-verification" name="google_site_verification" value="{{ form.google_site_verification }}" placeholder="Search Console 的 google-site-verification content 值" maxlength="100">
+      <p class="muted">Google Search Console 选择「HTML 标记」验证时给出的 content 值（形如 1De0r…）；留空则不输出该 meta</p>
+    </div>
+    <div class="field">
       <label for="footer-text">页脚文本</label>
       <input id="footer-text" name="footer_text" value="{{ form.footer_text }}" placeholder="如 ICP 备案号 / 版权信息" maxlength="100">
       <p class="muted">显示在页脚版权行右侧，常用于备案号</p>

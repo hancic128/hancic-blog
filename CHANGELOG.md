@@ -25,6 +25,9 @@
   DeepSeek / 豆包 / Kimi / 腾讯元宝 / 通义千问 / Copilot 等来源）与「AI 爬虫抓取」
   （GPTBot / ClaudeBot / PerplexityBot 等 UA 命中）两张统计卡，REST API 返回
   `ai_referral_views` / `ai_crawler_views`。
+- **Google Search Console 站点验证**：新增站点设置 `google_site_verification`（后台「站点设置 → 站点信息」），
+  填写内容后四个内置主题的 `<head>` 输出 `<meta name="google-site-verification" ...>`；
+  留空不输出。`/api/settings` 可读写该键。
 
 ### 变更
 
