@@ -9,6 +9,7 @@ use crate::error::AppError;
 use rand::Rng;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
+use subtle::ConstantTimeEq;
 use tower_sessions::{Expiry, Session, SessionManagerLayer};
 use tower_sessions_sqlx_store::SqliteStore;
 
@@ -20,6 +21,13 @@ pub const SESSION_COOKIE: &str = "hancic_session";
 pub const USER_ID_KEY: &str = "user_id";
 /// 管理员用户 id。
 pub const ADMIN_ID: i64 = 1;
+
+/// 受信任反代（统一入口 SSO）注入的鉴权头名。
+///
+/// 2026-12-24 起 blog.hancic.site 的后台改由 nginx 的 `auth_request` 统一鉴权：
+/// oauth2-proxy 校验通过后，nginx 才把请求转给本进程并带上这个头；
+/// 头的值与 `TRUSTED_PROXY_SECRET` 配置一致时，本进程把会话标记为管理员。
+pub const PROXY_AUTH_HEADER: &str = "x-hancic-proxy-secret";
 
 const CSRF_KEY: &str = "csrf";
 
@@ -56,6 +64,17 @@ pub async fn require_admin(session: &Session) -> Result<(), AppError> {
         Ok(Some(ADMIN_ID)) => Ok(()),
         _ => Err(AppError::Unauthorized("请先登录".into())),
     }
+}
+
+/// 校验请求里的受信任反代头是否与配置的密钥一致（常量时间比较）。
+///
+/// 未配置密钥（`TRUSTED_PROXY_SECRET` 为空）时一律返回 false —— fail-closed：
+/// 没配就等于没有这条通道，鉴权完全回到自建的口令登录。
+pub fn proxy_secret_matches(provided: &str, expected: &str) -> bool {
+    if expected.is_empty() || provided.is_empty() {
+        return false;
+    }
+    provided.as_bytes().ct_eq(expected.as_bytes()).into()
 }
 
 /// 校验密码并写入登录会话。argon2 校验为 CPU 密集操作，走 `spawn_blocking` 避免阻塞 executor。

@@ -108,7 +108,7 @@ pub async fn app(config: Config) -> Result<Router, AppError> {
             "/api",
             api::router().layer(axum::extract::DefaultBodyLimit::max(body_limit as usize)),
         )
-        .nest("/admin", admin::router())
+        .nest("/admin", admin::router(state.clone()))
         .nest_service(
             "/static",
             tower::ServiceBuilder::new()
