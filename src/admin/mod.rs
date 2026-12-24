@@ -55,7 +55,7 @@ const TZ_OFFSET_SECS: i32 = 8 * 3600;
 async fn proxy_auth(
     State(state): State<AppState>,
     headers: HeaderMap,
-    mut session: Session,
+    session: Session,
     req: Request,
     next: Next,
 ) -> Response {
