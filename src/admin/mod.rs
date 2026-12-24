@@ -60,22 +60,20 @@ async fn proxy_auth(
     next: Next,
 ) -> Response {
     let expected = state.config.trusted_proxy_secret.as_str();
-    if !expected.is_empty() {
-        let provided = headers
-            .get(session::PROXY_AUTH_HEADER)
-            .and_then(|v| v.to_str().ok())
-            .unwrap_or("")
-            .trim();
-        if session::proxy_secret_matches(provided, expected) {
-            // 已标记为管理员则无需重复写入（写 session 会触发一次存储往返）。
-            let already = matches!(
-                session.get::<i64>(session::USER_ID_KEY).await,
-                Ok(Some(session::ADMIN_ID))
-            );
-            if !already {
-                let _ = session
-                    .insert(session::USER_ID_KEY, session::ADMIN_ID)
-                    .await;
+    let provided = headers
+        .get(session::PROXY_AUTH_HEADER)
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("")
+        .trim();
+    if !expected.is_empty() && session::proxy_secret_matches(provided, expected) {
+        // 已标记为管理员则无需重复写入（写 session 会触发一次存储往返）。
+        let already = matches!(
+            session.get::<i64>(session::USER_ID_KEY).await,
+            Ok(Some(session::ADMIN_ID))
+        );
+        if !already {
+            if let Err(err) = session.insert(session::USER_ID_KEY, session::ADMIN_ID).await {
+                tracing::warn!("受信任反代写入管理员会话失败: {err:?}");
             }
         }
     }
