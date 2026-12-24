@@ -32,6 +32,10 @@ pub struct Config {
     /// 评论本地索引的后台同步间隔（秒）；0 = 关闭后台同步（测试用）。
     /// 由 `COMMENTS_SYNC_INTERVAL_SECS` 覆盖，默认 300 秒。
     pub comments_sync_interval_secs: u64,
+    /// 受信任反代（统一入口 SSO）的共享密钥：nginx 的 `auth_request` 通过后注入
+    /// `X-Hancic-Proxy-Secret` 头，值与本项一致时后台会话直接标记为管理员。
+    /// 为空 = 关闭该通道，后台仍走自建的口令登录。由 `TRUSTED_PROXY_SECRET` 注入。
+    pub trusted_proxy_secret: String,
 }
 
 impl Config {
@@ -55,6 +59,7 @@ impl Config {
             comments_site_id: String::new(),
             comments_admin_passwd: String::new(),
             comments_sync_interval_secs: 300,
+            trusted_proxy_secret: String::new(),
         }
     }
 
@@ -84,6 +89,10 @@ impl Config {
         }
         if let Some(v) = nonempty("COMMENTS_SYNC_INTERVAL_SECS").and_then(|v| v.parse::<u64>().ok()) {
             self.comments_sync_interval_secs = v;
+        }
+        // 受信任反代（统一入口 SSO）共享密钥：与 nginx 宿主 .env 里的同名项一致。
+        if let Some(v) = nonempty("TRUSTED_PROXY_SECRET") {
+            self.trusted_proxy_secret = v;
         }
     }
 

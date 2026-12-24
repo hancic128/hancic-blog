@@ -11,8 +11,9 @@ use crate::services::posts as posts_service;
 use crate::services::{settings as settings_service, stats as stats_service};
 use crate::{auth, session};
 use axum::Router;
-use axum::extract::{ConnectInfo, Form, OriginalUri, Query, State};
-use axum::http::{StatusCode, header};
+use axum::extract::{ConnectInfo, Form, OriginalUri, Query, Request, State};
+use axum::http::{HeaderMap, StatusCode, header};
+use axum::middleware::Next;
 use axum::response::{Html, IntoResponse, Response};
 use axum::routing::{get, post};
 use chrono::{DateTime, Days, FixedOffset, Utc};
@@ -43,7 +44,45 @@ pub mod trails;
 /// 后台时间显示时区偏移（Asia/Shanghai，UTC+8；T17 允许配置时区后再调整）。
 const TZ_OFFSET_SECS: i32 = 8 * 3600;
 
-pub fn router() -> Router<AppState> {
+/// 受信任反代（统一入口 SSO）直通鉴权中间件。
+///
+/// nginx 的 `auth_request` 向 oauth2-proxy 校验会话，通过后才把请求转过来，
+/// 并注入 `X-Hancic-Proxy-Secret` 头；头的值与 `TRUSTED_PROXY_SECRET` 一致时，
+/// 这里把会话直接标记为管理员（与口令登录写入的 `user_id` 相同），
+/// 于是后台页面与 `/api/*` 的会话鉴权都能通过。
+///
+/// 密钥为空（未配置）时本中间件不做任何事 —— fail-closed。
+async fn proxy_auth(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    mut session: Session,
+    req: Request,
+    next: Next,
+) -> Response {
+    let expected = state.config.trusted_proxy_secret.as_str();
+    if !expected.is_empty() {
+        let provided = headers
+            .get(session::PROXY_AUTH_HEADER)
+            .and_then(|v| v.to_str().ok())
+            .unwrap_or("")
+            .trim();
+        if session::proxy_secret_matches(provided, expected) {
+            // 已标记为管理员则无需重复写入（写 session 会触发一次存储往返）。
+            let already = matches!(
+                session.get::<i64>(session::USER_ID_KEY).await,
+                Ok(Some(session::ADMIN_ID))
+            );
+            if !already {
+                let _ = session
+                    .insert(session::USER_ID_KEY, session::ADMIN_ID)
+                    .await;
+            }
+        }
+    }
+    next.run(req).await
+}
+
+pub fn router(state: AppState) -> Router<AppState> {
     Router::new()
         .route("/login", get(login_page).post(post_login))
         .route("/logout", get(logout))
@@ -140,6 +179,12 @@ pub fn router() -> Router<AppState> {
                     migrate::MIGRATE_MAX_BYTES as usize + 1024 * 1024,
                 )),
         )
+        // 受信任反代（统一入口 SSO）：nginx auth_request 通过后会带
+        // `X-Hancic-Proxy-Secret` 头，校验通过即把会话标记为管理员。
+        .layer(axum::middleware::from_fn_with_state(
+            state.clone(),
+            proxy_auth,
+        ))
 }
 
 /// 注册后台模板集：`include_str!` 编译期嵌入，全部为仓库内嵌模板，
