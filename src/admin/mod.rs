@@ -487,6 +487,12 @@ async fn post_login(
 
 async fn logout(State(state): State<AppState>, session: Session) -> Response {
     let _ = session::logout(&session).await;
+    // 统一入口 SSO 模式（配置了受信任反代密钥）：会话清空后把浏览器送到本站的
+    // /sso/logout —— nginx 在那里统一清掉 oauth2-proxy 的会话 cookie 并结束
+    // Authelia 的 IdP 会话（全站一起失效）。未启用 SSO 时保持原行为（回登录页）。
+    if !state.config.trusted_proxy_secret.is_empty() {
+        return (StatusCode::FOUND, [(header::LOCATION, "/sso/logout".to_string())]).into_response();
+    }
     redirect(&state.config.base_path, "/admin/login")
 }
 
