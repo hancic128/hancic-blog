@@ -45,8 +45,10 @@ pub fn xdb_path() -> PathBuf {
     use std::sync::atomic::{AtomicU64, Ordering};
     static XDB_SEQ: AtomicU64 = AtomicU64::new(0);
     let seq = XDB_SEQ.fetch_add(1, Ordering::Relaxed);
-    let dir = std::env::temp_dir().join(format!("hancic-test-xdb-{}-{seq}", std::process::id()));
+    // 目录名以 PID 结尾：`cleanup_stale_test_dirs` 靠末位 PID 识别残留目录
+    let dir = std::env::temp_dir().join(format!("hancic-test-xdb-{seq}-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
+    cleanup_stale_test_dirs();
     hancic::ipregion::ensure_xdb(&dir).unwrap();
     dir.join("ip2region.xdb")
 }
@@ -55,7 +57,48 @@ pub fn temp_data_dir(tag: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!("hancic-test-{tag}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
+    cleanup_stale_test_dirs();
     dir
+}
+
+/// 清理上一轮测试遗留的临时目录。
+///
+/// 测试临时目录按 `hancic-test-{kind}-{tag}-{pid}` 命名，进程退出后不会自动
+/// 删除——每个目录含主题副本 + ip2region.xdb（约 60MB），跑几十轮测试就能在
+/// /tmp 里堆出几十 GB（实测一次全量测试跑完是 878 个目录、33GB）。
+///
+/// 这里按「目录名末尾的 PID 是否还活着」判断：进程已退出的目录属于上一轮
+/// 残留，可以安全删除；并行跑的其他测试的目录（PID 仍存活）不动。
+fn cleanup_stale_test_dirs() {
+    static ONCE: std::sync::Once = std::sync::Once::new();
+    ONCE.call_once(|| {
+        // 没有 /proc 就无法判断进程是否存活——宁可不删，也不能误删并行测试的目录
+        if !std::path::Path::new("/proc").is_dir() {
+            return;
+        }
+        let Ok(entries) = std::fs::read_dir(std::env::temp_dir()) else {
+            return;
+        };
+        for entry in entries.flatten() {
+            let name = entry.file_name().to_string_lossy().to_string();
+            let Some(rest) = name.strip_prefix("hancic-test-") else {
+                continue;
+            };
+            let Some((_, pid)) = rest.rsplit_once('-') else {
+                continue;
+            };
+            let Ok(pid) = pid.parse::<u32>() else {
+                continue;
+            };
+            if pid == std::process::id() {
+                continue; // 自己这轮的目录
+            }
+            if std::path::Path::new(&format!("/proc/{pid}")).exists() {
+                continue; // 进程还活着：并行跑的其他测试
+            }
+            let _ = std::fs::remove_dir_all(entry.path());
+        }
+    });
 }
 
 /// 递归复制目录（主题骨架等静态资源复制到测试数据目录用）。

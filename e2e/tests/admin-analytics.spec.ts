@@ -65,6 +65,15 @@ test("访问分析页：板块齐全、热力图铺满 7×24 格", async ({ page
   expect(Array.isArray(chart.heatmap)).toBe(true);
   expect(chart.heatmap.length).toBe(7 * 24);
   expect(Array.isArray(chart.labels)).toBe(true);
+
+  // 流量口径切换：默认「仅真人」，可切到「含爬虫」
+  const humans = page.locator("a.quick-range", { hasText: "仅真人" });
+  await expect(humans).toHaveCount(1);
+  const bots = page.locator("a.quick-range", { hasText: "含爬虫" });
+  await expect(bots).toHaveCount(1);
+  await bots.click();
+  await expect(page).toHaveURL(/bots=1/);
+  await expect(page.locator(".analytics-stat-grid")).toContainText("访问量（含爬虫）");
 });
 
 /** 区间筛选：快捷按钮与自定义日期都能切，且带参数回显。 */

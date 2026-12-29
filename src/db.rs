@@ -109,6 +109,7 @@ pub async fn init(data_dir: &Path) -> Result<Db, sqlx::Error> {
     ensure_like_schema(&pool).await?;
     ensure_page_view_source(&pool).await?;
     ensure_analytics_schema(&pool).await?;
+    ensure_traffic_schema(&pool).await?;
     ensure_comment_index_schema(&pool).await?;
     seed_default_settings(&pool).await?;
     Ok(pool)
@@ -404,8 +405,6 @@ async fn ensure_analytics_schema(pool: &Db) -> Result<(), sqlx::Error> {
 /// 回填历史 `page_views` 的分析维度。
 ///
 /// 只处理「维度仍为空」的行：写入路径已解析过的新行不重复计算。
-/// 爬虫行只记 `device = 'bot'`（浏览器/系统留空），不做进一步解析——
-/// 爬虫的 UA 没有分析价值，省下的是实打实的回填开销。
 async fn backfill_analytics_rows(pool: &Db) -> Result<(), sqlx::Error> {
     const BATCH: i64 = 500;
     loop {
@@ -420,15 +419,10 @@ async fn backfill_analytics_rows(pool: &Db) -> Result<(), sqlx::Error> {
         if rows.is_empty() {
             break;
         }
+        // 整批放进一个事务（逐条提交在 WAL 模式下意味着每条一次 fsync）
+        let mut tx = pool.begin().await?;
         for (id, ua, referer, ip) in &rows {
             let info = crate::services::ua::parse(ua);
-            if info.device_type == crate::services::ua::DeviceType::Bot {
-                sqlx::query("UPDATE page_views SET device = 'bot' WHERE id = ?")
-                    .bind(id)
-                    .execute(pool)
-                    .await?;
-                continue;
-            }
             let r = crate::services::referer::parse(referer);
             let visitor = visitor_fingerprint(ip, ua);
             sqlx::query(
@@ -445,12 +439,213 @@ async fn backfill_analytics_rows(pool: &Db) -> Result<(), sqlx::Error> {
             .bind(&r.search_query)
             .bind(&visitor)
             .bind(id)
-            .execute(pool)
+            .execute(&mut *tx)
             .await?;
         }
+        tx.commit().await?;
         // 本批已全部置为非空，下一轮查询条件 `device = ''` 不再命中这批；
         // 若返回行数小于 BATCH 说明剩余不足一批，下一轮自然返回空并退出。
     }
+    Ok(())
+}
+
+/// 流量分桶相关 schema（幂等）。
+///
+/// 新增：
+/// - `page_views.bucket`：访问分桶（`human` / `ai_user` / `unknown` /
+///   `search` / `ai_crawler` / `seo_tool` / `scanner` / `fake` / `bot_other`）；
+/// - `posts.bot_views`：爬虫访问累计，与 `posts.views`（真人阅读）分开；
+/// - `bot_ua_rules`：已确认的机器人 UA 规则（人工登记 / 自动识别）。
+///
+/// 升级后跑四件事：
+/// 1. **回填分桶**：历史访问按新口径重新分桶（旧库里的 `device='bot'` 会被
+///    纠正——例如 `Claude-User` 过去被当成爬虫，其实是真人）；
+/// 2. **应用 UA 规则**：把 `bot_ua_rules` 里登记过的 UA 改判为机器人；
+/// 3. **识别伪装车队**（每天一次）：只自动标记「本身就不像真人浏览器」的候选；
+/// 4. **一次性重算 `posts.views`**：老库里 `posts.views` 是「所有访问数」，
+///    爬虫全被计入了文章标题旁的「阅读 N」。这里按新口径重算一次，
+///    并把爬虫量单独记到 `posts.bot_views`。
+async fn ensure_traffic_schema(pool: &Db) -> Result<(), sqlx::Error> {
+    for (table, name, ddl) in [
+        (
+            "page_views",
+            "bucket",
+            "ALTER TABLE page_views ADD COLUMN bucket TEXT NOT NULL DEFAULT ''",
+        ),
+        (
+            "posts",
+            "bot_views",
+            "ALTER TABLE posts ADD COLUMN bot_views INTEGER NOT NULL DEFAULT 0",
+        ),
+    ] {
+        let has: (i64,) =
+            sqlx::query_as("SELECT COUNT(*) FROM pragma_table_info(?) WHERE name = ?")
+                .bind(table)
+                .bind(name)
+                .fetch_one(pool)
+                .await?;
+        if has.0 == 0 {
+            sqlx::raw_sql(ddl).execute(pool).await?;
+        }
+    }
+
+    sqlx::raw_sql(
+        "CREATE TABLE IF NOT EXISTS bot_ua_rules (
+           ua         TEXT PRIMARY KEY,
+           reason     TEXT NOT NULL DEFAULT '',
+           source     TEXT NOT NULL DEFAULT 'manual',
+           created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ','now'))
+         );
+         CREATE INDEX IF NOT EXISTS idx_page_views_bucket ON page_views(bucket);
+         CREATE INDEX IF NOT EXISTS idx_page_views_ua ON page_views(ua);",
+    )
+    .execute(pool)
+    .await?;
+
+    // 1) 回填分桶（所有历史行）
+    backfill_bucket_rows(pool).await?;
+    // 2) 应用已登记的 UA 规则（人工 / 自动识别的伪装车队）
+    apply_bot_ua_rules(pool).await?;
+    // 3) 识别伪装成浏览器的机器人车队（每天一次）
+    detect_fake_fleets_daily(pool).await?;
+    // 4) 一次性重算 posts.views（真人阅读）与 posts.bot_views（爬虫访问）
+    recompute_post_views_once(pool).await?;
+    Ok(())
+}
+
+/// 识别「伪装成浏览器」的机器人车队（每天最多自动跑一次）。
+///
+/// 只自动标记「本身就不像真人浏览器」的候选（结构特征缺失 / 版本早已过时），
+/// 其余候选留给后台人工确认——避免把真实读者误判成机器人。
+async fn detect_fake_fleets_daily(pool: &Db) -> Result<(), sqlx::Error> {
+    let last: (Option<String>,) = sqlx::query_as("SELECT value FROM settings WHERE key = ?")
+        .bind("traffic.fleet_scanned_at")
+        .fetch_optional(pool)
+        .await?
+        .unwrap_or((None,));
+    if let Some(at) = last.0.as_deref() {
+        if let Ok(since) = chrono::NaiveDateTime::parse_from_str(at, "%Y-%m-%dT%H:%M:%SZ") {
+            let elapsed = chrono::Utc::now().naive_utc() - since;
+            if elapsed.num_hours() < 24 {
+                return Ok(());
+            }
+        }
+    }
+    let candidates = crate::services::fleet::detect(pool)
+        .await
+        .map_err(|e| sqlx::Error::Protocol(format!("伪装车队识别失败: {e:?}")))?;
+    for c in candidates {
+        if c.implausible && !c.marked {
+            let reason = format!(
+                "自动识别：伪装浏览器 + {} 次 / {} 个 IP / {} 个国家 / 全天均匀访问",
+                c.hits, c.ips, c.countries
+            );
+            crate::services::fleet::mark_as_bot_auto(pool, &c.ua, &reason)
+                .await
+                .map_err(|e| sqlx::Error::Protocol(format!("标记伪装车队失败: {e:?}")))?;
+        }
+    }
+    sqlx::query("INSERT OR REPLACE INTO settings(key, value) VALUES (?, ?)")
+        .bind("traffic.fleet_scanned_at")
+        .bind(chrono::Utc::now().format("%Y-%m-%dT%H:%M:%SZ").to_string())
+        .execute(pool)
+        .await?;
+    Ok(())
+}
+
+/// 回填历史 `page_views` 的 `bucket` 列。
+///
+/// 按新口径重新分桶，并**纠正**旧库里被误判的 `device`：
+/// 过去 `Claude-User` / `ChatGPT-User`（真人点了 AI 助手里的「打开原文」）
+/// 会被算成爬虫，这里改判为 `ai_user`——它是真实阅读。
+async fn backfill_bucket_rows(pool: &Db) -> Result<(), sqlx::Error> {
+    const BATCH: i64 = 500;
+    loop {
+        let rows: Vec<(i64, String, String, String)> = sqlx::query_as(
+            "SELECT id, ua, referer, ip FROM page_views
+             WHERE bucket = '' ORDER BY id ASC LIMIT ?",
+        )
+        .bind(BATCH)
+        .fetch_all(pool)
+        .await?;
+        if rows.is_empty() {
+            break;
+        }
+        // 整批放进一个事务：WAL 模式下逐条提交意味着每条都 fsync 一次，
+        // 几万条历史访问的升级会慢到分钟级。
+        let mut tx = pool.begin().await?;
+        for (id, ua, referer, ip) in &rows {
+            let info = crate::services::ua::parse(ua);
+            let r = crate::services::referer::parse(referer);
+            let visitor = visitor_fingerprint(ip, ua);
+            sqlx::query(
+                "UPDATE page_views
+                 SET bucket = ?, device = ?, browser = ?, os = ?, ref_domain = ?,
+                     ref_path = ?, search_query = ?, visitor_id = ?
+                 WHERE id = ?",
+            )
+            .bind(info.bucket.as_str())
+            .bind(info.device_type.as_str())
+            .bind(&info.browser)
+            .bind(&info.os)
+            .bind(&r.domain)
+            .bind(&r.path)
+            .bind(&r.search_query)
+            .bind(&visitor)
+            .bind(id)
+            .execute(&mut *tx)
+            .await?;
+        }
+        tx.commit().await?;
+        // 本批已全部置为非空，下一轮 `bucket = ''` 不再命中这批，自然退出。
+    }
+    Ok(())
+}
+
+/// 把 `bot_ua_rules` 里登记过的 UA 应用到历史访问行（改判为 `fake` 桶）。
+async fn apply_bot_ua_rules(pool: &Db) -> Result<(), sqlx::Error> {
+    let rules: Vec<String> = sqlx::query_scalar("SELECT ua FROM bot_ua_rules")
+        .fetch_all(pool)
+        .await?;
+    for ua in rules {
+        sqlx::query(
+            "UPDATE page_views SET bucket = 'fake', device = 'bot'
+             WHERE ua = ? AND bucket IN ('human','ai_user','unknown','')",
+        )
+        .bind(&ua)
+        .execute(pool)
+        .await?;
+    }
+    Ok(())
+}
+
+/// 一次性重算 `posts.views`（真人阅读）与 `posts.bot_views`（爬虫访问）。
+///
+/// 老库的 `posts.views` 是「所有访问数」——爬虫、扫描器、自家机器的互访
+/// 全被计入文章标题旁的「阅读 N」。这里按新口径重算一次；用 settings 表
+/// 打标记，保证只跑一次（之后由写入路径增量维护）。
+async fn recompute_post_views_once(pool: &Db) -> Result<(), sqlx::Error> {
+    let done: (i64,) = sqlx::query_as("SELECT COUNT(*) FROM settings WHERE key = ?")
+        .bind("traffic.views_recomputed")
+        .fetch_one(pool)
+        .await?;
+    if done.0 > 0 {
+        return Ok(());
+    }
+    let human = crate::services::ua::human_condition("pv");
+    let bot = crate::services::ua::bot_condition("pv");
+    sqlx::raw_sql(&format!(
+        "UPDATE posts SET
+            views = (SELECT COUNT(*) FROM page_views pv WHERE pv.post_id = posts.id AND {human}),
+            bot_views = (SELECT COUNT(*) FROM page_views pv WHERE pv.post_id = posts.id AND {bot})"
+    ))
+    .execute(pool)
+    .await?;
+    sqlx::query("INSERT OR REPLACE INTO settings(key, value) VALUES (?, ?)")
+        .bind("traffic.views_recomputed")
+        .bind("1")
+        .execute(pool)
+        .await?;
     Ok(())
 }
 

@@ -18,6 +18,55 @@ pub struct DailyCount {
     pub count: i64,
 }
 
+/// 统计口径：只算真人，还是连机器人一起算。
+///
+/// 博客的访问量被机器人撑大（SEO 工具、AI 爬虫、扫描器、伪装车队……），
+/// 后台默认只展示**真人阅读**，需要排查时可切到「含爬虫」看原始 PV。
+/// 自家机器的互访（忽略名单）任何口径下都不计入。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TrafficMode {
+    /// 只算真人阅读（`human` + `ai_user`）。
+    Human,
+    /// 连机器人一起算（`human` + 各类机器人，不含自家互访）。
+    All,
+}
+
+impl TrafficMode {
+    /// 解析后台 / API 的查询参数（`bots=1` 表示含爬虫）。
+    pub fn from_query(value: Option<&str>) -> Self {
+        match value {
+            Some("1") | Some("all") | Some("true") => Self::All,
+            _ => Self::Human,
+        }
+    }
+
+    /// 是否含爬虫。
+    pub fn include_bots(self) -> bool {
+        matches!(self, Self::All)
+    }
+
+    /// 拼出 WHERE 条件片段（`alias` 为表别名，可为空串）。
+    pub fn condition(self, alias: &str) -> String {
+        match self {
+            Self::Human => crate::services::ua::human_condition(alias),
+            Self::All => crate::services::ua::all_condition(alias),
+        }
+    }
+}
+
+/// 流量分桶聚合行（后台「访问构成」表）。
+#[derive(Debug, Clone, Serialize)]
+pub struct BucketStat {
+    /// 桶 key（`page_views.bucket` 的值）。
+    pub key: String,
+    /// 桶中文名。
+    pub label: &'static str,
+    /// 访问次数。
+    pub count: i64,
+    /// 是否计入真实阅读。
+    pub is_human: bool,
+}
+
 /// 阅读汇总：总量 + 每日趋势。
 #[derive(Debug, Clone, Serialize)]
 pub struct StatsSummary {
@@ -116,12 +165,16 @@ pub fn classify_referer(referer: &str) -> &'static str {
     "other"
 }
 
-/// 记录一次阅读：事务内写入 page_views（含解析地区与访问分析维度）并累加 posts.views。
+/// 记录一次阅读：事务内写入 page_views（含解析地区与访问分析维度）并累加阅读数。
 ///
 /// 写入时同步解析 UA 与 Referer，把设备/浏览器/系统/来源域名/来源路径/
-/// 搜索关键词/访客指纹落到 `page_views` 的独立列——这样后台分析可以直接
-/// `GROUP BY`，不必在 SQL 里做字符串魔法（存量数据的同口径回填见
-/// `db::ensure_analytics_schema`）。
+/// 搜索关键词/访客指纹/流量分桶落到 `page_views` 的独立列——这样后台分析可以
+/// 直接 `GROUP BY`，不必在 SQL 里做字符串魔法（存量数据的同口径回填见
+/// `db::ensure_traffic_schema`）。
+///
+/// **阅读数只记真人**：`posts.views` 是文章标题旁那个「阅读 N」，
+/// 爬虫每抓一次就 +1 会把它撑大几倍（实测某篇 249 次阅读里 160 次是机器人）。
+/// 机器人的访问量单独记到 `posts.bot_views`，真实阅读与爬虫量一目了然。
 pub async fn record_view(
     db: &Db,
     post_id: i64,
@@ -137,11 +190,30 @@ pub async fn record_view(
     let ua_info = crate::services::ua::parse(ua);
     let ref_info = crate::services::referer::parse(referer);
     let visitor_id = crate::db::visitor_fingerprint(ip, ua);
+    // 自家机器的互访：既不是读者也不是爬虫，单列一个桶
+    let ignore_spec = crate::services::settings::get(db, IGNORE_IPS_KEY)
+        .await?
+        .unwrap_or_default();
+    // 已登记的机器人 UA（后台人工标记 / 自动识别的伪装车队）：
+    // 之后新来的同 UA 访问直接算爬虫，不再计入阅读数。
+    // 只在「本来会被当成真人」时才查——机器人查了也没有意义。
+    let marked_bot = if ua_info.bucket.is_bot() {
+        false
+    } else {
+        crate::services::fleet::is_marked(db, ua).await?
+    };
+    let bucket = if crate::services::ignore::is_ignored(&ignore_spec, ip) {
+        crate::services::ua::Bucket::SelfTraffic
+    } else if marked_bot {
+        crate::services::ua::Bucket::Fake
+    } else {
+        ua_info.bucket
+    };
     let mut tx = db.begin().await?;
     sqlx::query(
         "INSERT INTO page_views(post_id, ip, ua, referer, source, country, province, city,
-                                device, browser, os, ref_domain, ref_path, search_query, visitor_id)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                                device, browser, os, ref_domain, ref_path, search_query, visitor_id, bucket)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
     )
     .bind(post_id)
     .bind(ip)
@@ -158,25 +230,39 @@ pub async fn record_view(
     .bind(&ref_info.path)
     .bind(&ref_info.search_query)
     .bind(&visitor_id)
+    .bind(bucket.as_str())
     .execute(&mut *tx)
     .await?;
-    sqlx::query("UPDATE posts SET views = views + 1 WHERE id = ?")
-        .bind(post_id)
-        .execute(&mut *tx)
-        .await?;
+    // 阅读数只记真人；机器人的访问量单独累计，互访与未知 UA 不计入任何一栏
+    if bucket.is_human() {
+        sqlx::query("UPDATE posts SET views = views + 1 WHERE id = ?")
+            .bind(post_id)
+            .execute(&mut *tx)
+            .await?;
+    } else if bucket.is_bot() {
+        sqlx::query("UPDATE posts SET bot_views = bot_views + 1 WHERE id = ?")
+            .bind(post_id)
+            .execute(&mut *tx)
+            .await?;
+    }
     tx.commit().await?;
     Ok(())
 }
 
+/// 后台「统计忽略 IP」设置键：自家机器的 IP / 网段（逗号或换行分隔）。
+pub const IGNORE_IPS_KEY: &str = "stats_ignore_ips";
+
 /// 阅读汇总：`from`/`to` 为 `YYYY-MM-DD`（站点时区日期，当日边界，上界开区间），
 /// `None` 不设限；趋势按站点时区自然日分组（TZ 由 `tz` 指定）。
+/// `mode` 决定统计口径（只算真人 / 含爬虫）。
 pub async fn summary(
     db: &Db,
     from: Option<&str>,
     to: Option<&str>,
     tz: &Tz,
+    mode: TrafficMode,
 ) -> AppResult<StatsSummary> {
-    let (where_sql, binds) = range_filter("created_at", from, to, tz);
+    let (where_sql, binds) = range_filter("created_at", from, to, tz, mode);
     let count_sql = format!("SELECT COUNT(*) FROM page_views {where_sql}");
     let mut q = sqlx::query(&count_sql);
     for b in &binds {
@@ -282,8 +368,9 @@ pub async fn top_posts(
     to: Option<&str>,
     limit: i64,
     tz: &Tz,
+    mode: TrafficMode,
 ) -> AppResult<Vec<(Post, i64)>> {
-    let (where_sql, binds) = range_filter("pv.created_at", from, to, tz);
+    let (where_sql, binds) = range_filter("pv.created_at", from, to, tz, mode);
     let sql = format!(
         "SELECT {POST_COLUMNS}, COUNT(pv.id) AS view_count \
          FROM posts p JOIN page_views pv ON pv.post_id = p.id \
@@ -313,8 +400,9 @@ pub async fn by_region(
     from: Option<&str>,
     to: Option<&str>,
     tz: &Tz,
+    mode: TrafficMode,
 ) -> AppResult<Vec<RegionStat>> {
-    let (where_sql, binds) = range_filter("created_at", from, to, tz);
+    let (where_sql, binds) = range_filter("created_at", from, to, tz, mode);
     let sql = format!(
         "SELECT country, province, city, COUNT(*) AS count \
          FROM page_views {where_sql} \
@@ -342,8 +430,9 @@ pub async fn by_source(
     from: Option<&str>,
     to: Option<&str>,
     tz: &Tz,
+    mode: TrafficMode,
 ) -> AppResult<Vec<SourceStat>> {
-    let (where_sql, binds) = range_filter("created_at", from, to, tz);
+    let (where_sql, binds) = range_filter("created_at", from, to, tz, mode);
     let sql = format!(
         "SELECT source, COUNT(*) AS count \
          FROM page_views {where_sql} \
@@ -369,11 +458,20 @@ pub async fn clear_logs(db: &Db) -> AppResult<()> {
     Ok(())
 }
 
-/// 把可选的 `YYYY-MM-DD` 范围转成 SQL WHERE 片段与绑定值。
+/// 把可选的 `YYYY-MM-DD` 范围 + 流量口径转成 SQL WHERE 片段与绑定值。
 /// `from`/`to` 为站点时区下的自然日：下界 = 该日 00:00（本地）对应的 UTC 时刻，
 /// 上界 = 次日 00:00（本地）对应的 UTC 时刻（开区间）。created_at 存 UTC ISO
 /// 字符串（`YYYY-MM-DDTHH:MM:SSZ`），字典序即时间序，直接按转换后的 UTC 串比较。
-fn range_filter(col: &str, from: Option<&str>, to: Option<&str>, tz: &Tz) -> (String, Vec<String>) {
+///
+/// 流量口径条件与时间条件用同一个表别名（`pv.created_at` → 别名 `pv`），
+/// 否则 JOIN 查询里 `bucket` 会触发 SQLite 的「ambiguous column name」。
+fn range_filter(
+    col: &str,
+    from: Option<&str>,
+    to: Option<&str>,
+    tz: &Tz,
+    mode: TrafficMode,
+) -> (String, Vec<String>) {
     let (lower, upper) = crate::services::timezone::local_day_utc_bounds(from, to, tz);
     let mut conds: Vec<String> = Vec::new();
     let mut binds: Vec<String> = Vec::new();
@@ -385,12 +483,89 @@ fn range_filter(col: &str, from: Option<&str>, to: Option<&str>, tz: &Tz) -> (St
         conds.push(format!("{col} < ?"));
         binds.push(t);
     }
+    // 流量口径（只算真人 / 含爬虫）
+    conds.push(mode.condition(alias_of(col)));
     let where_sql = if conds.is_empty() {
         String::new()
     } else {
         format!("WHERE {}", conds.join(" AND "))
     };
     (where_sql, binds)
+}
+
+/// 从列名推断表别名：`pv.created_at` → `pv`，`created_at` → 空串。
+fn alias_of(col: &str) -> &str {
+    col.split_once('.').map(|(a, _)| a).unwrap_or("")
+}
+
+/// 流量分桶分布：各桶的访问次数（后台「访问构成」表）。
+///
+/// 始终返回**全部桶**（含计数为 0 的），这样切换口径时表格结构不变，
+/// 读者能直接看出「机器人占了多少」。
+pub async fn by_bucket(
+    db: &Db,
+    from: Option<&str>,
+    to: Option<&str>,
+    tz: &Tz,
+) -> AppResult<Vec<BucketStat>> {
+    let (where_sql, binds) = range_filter("created_at", from, to, tz, TrafficMode::All);
+    let sql = format!("SELECT bucket, COUNT(*) AS c FROM page_views {where_sql} GROUP BY bucket");
+    let mut q = sqlx::query(&sql);
+    for b in &binds {
+        q = q.bind(b);
+    }
+    let rows = q.fetch_all(db).await?;
+    let mut counts: std::collections::HashMap<String, i64> = std::collections::HashMap::new();
+    for row in &rows {
+        let key: String = row.get("bucket");
+        counts.insert(key, row.get("c"));
+    }
+    Ok(crate::services::ua::ALL_BUCKETS
+        .iter()
+        .map(|b| BucketStat {
+            key: b.as_str().to_string(),
+            label: b.label(),
+            count: counts.get(b.as_str()).copied().unwrap_or(0),
+            is_human: b.is_human(),
+        })
+        .collect())
+}
+
+/// 单篇文章的访问构成（真人阅读 / 爬虫访问 / 总访问）。
+///
+/// 用于后台下钻：让「这篇 249 次阅读里有 160 次是机器人」这种结论
+/// 不必再靠手工查表。
+pub async fn post_view_breakdown(db: &Db, post_id: i64) -> AppResult<(i64, i64, i64)> {
+    let row: (i64, i64, i64) = sqlx::query_as(
+        "SELECT
+            COALESCE(SUM(CASE WHEN bucket IN ('human','ai_user') THEN 1 ELSE 0 END), 0),
+            COALESCE(SUM(CASE WHEN bucket IN ('search','ai_crawler','seo_tool','scanner','fake','bot_other') THEN 1 ELSE 0 END), 0),
+            COUNT(*)
+         FROM page_views WHERE post_id = ?",
+    )
+    .bind(post_id)
+    .fetch_one(db)
+    .await?;
+    Ok(row)
+}
+
+/// 重算某篇文章的 `views`（真人阅读）与 `bot_views`（爬虫访问）。
+///
+/// 访问分桶被改判时（人工标记伪装车队 / 取消标记）调用：文章标题旁的
+/// 「阅读 N」必须跟着分桶走，否则标完爬虫，数字还是旧的。
+pub async fn recompute_post_views(db: &Db, post_id: i64) -> AppResult<()> {
+    let human = crate::services::ua::human_condition("pv");
+    let bot = crate::services::ua::bot_condition("pv");
+    sqlx::query(&format!(
+        "UPDATE posts SET
+            views = (SELECT COUNT(*) FROM page_views pv WHERE pv.post_id = posts.id AND {human}),
+            bot_views = (SELECT COUNT(*) FROM page_views pv WHERE pv.post_id = posts.id AND {bot})
+         WHERE id = ?"
+    ))
+    .bind(post_id)
+    .execute(db)
+    .await?;
+    Ok(())
 }
 
 /// posts 表列（带 `p.` 前缀，与 `PostStatRow` 字段顺序一致）。

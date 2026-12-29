@@ -69,7 +69,7 @@ async fn record_view_and_query_summary() {
     }
 
     let tz = Tz::Asia__Shanghai;
-    let s = stats::summary(&pool, None, None, &tz).await.unwrap();
+    let s = stats::summary(&pool, None, None, &tz, stats::TrafficMode::Human).await.unwrap();
     assert_eq!(s.total_views, 3);
     assert_eq!(s.total_posts, 1);
     let today = chrono::Utc::now()
@@ -82,7 +82,7 @@ async fn record_view_and_query_summary() {
         "trend 应含当日 3 次阅读，实际 {s:?}"
     );
 
-    let top = stats::top_posts(&pool, None, None, 5, &tz).await.unwrap();
+    let top = stats::top_posts(&pool, None, None, 5, &tz, stats::TrafficMode::Human).await.unwrap();
     assert_eq!(top.len(), 1);
     assert_eq!(top[0].0.id, post.id);
     assert_eq!(top[0].1, 3);
@@ -90,7 +90,7 @@ async fn record_view_and_query_summary() {
     let fresh = posts::get_post(&pool, post.id).await.unwrap().unwrap();
     assert_eq!(fresh.views, 3);
 
-    let regions = stats::by_region(&pool, None, None, &tz).await.unwrap();
+    let regions = stats::by_region(&pool, None, None, &tz, stats::TrafficMode::Human).await.unwrap();
     let local = regions
         .iter()
         .find(|r| r.country == "本地")
@@ -109,14 +109,14 @@ async fn record_view_and_query_summary() {
         .unwrap()
         .format("%Y-%m-%d")
         .to_string();
-    let s2 = stats::summary(&pool, Some(&yesterday), Some(&yesterday), &tz)
+    let s2 = stats::summary(&pool, Some(&yesterday), Some(&yesterday), &tz, stats::TrafficMode::Human)
         .await
         .unwrap();
     assert_eq!(s2.total_views, 0);
 
     // 清空日志后 total_views 归零
     stats::clear_logs(&pool).await.unwrap();
-    let s3 = stats::summary(&pool, None, None, &tz).await.unwrap();
+    let s3 = stats::summary(&pool, None, None, &tz, stats::TrafficMode::Human).await.unwrap();
     assert_eq!(s3.total_views, 0);
 }
 

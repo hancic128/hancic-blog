@@ -21,7 +21,7 @@ use tower_sessions::Session;
 /// 站点信息 + 页脚/友情链接 + 悬浮联系方式卡片。
 /// RSS / 邮件订阅开关在独立「订阅」页（`admin::subscriptions`）；
 /// 评论开关已移至「评论」页（`admin::comments`）。
-const FORM_KEYS: [&str; 12] = [
+const FORM_KEYS: [&str; 13] = [
     "site_name",
     "site_desc",
     "site_nav",
@@ -34,6 +34,8 @@ const FORM_KEYS: [&str; 12] = [
     "contact_enabled",
     "contact_email",
     "google_site_verification",
+    // 统计忽略 IP：自家机器的互访（既不是读者也不是爬虫，不计入任何口径）
+    "stats_ignore_ips",
 ];
 
 // ---------- 设置页 ----------
@@ -197,6 +199,29 @@ pub(crate) fn validate(form: &HashMap<String, String>) -> Vec<String> {
     if let Some(contact_enabled) = form.get("contact_enabled") {
         if !contact_enabled.is_empty() && contact_enabled != "1" && contact_enabled != "0" {
             errors.push("联系方式开关不合法".into());
+        }
+    }
+    // 统计忽略 IP：每行一个 IP 或 CIDR 网段，非法条目直接报错（免得默默不生效）
+    if let Some(spec) = form.get("stats_ignore_ips") {
+        for item in spec.split([',', '\n', '\r', ' ', '\t']).map(str::trim) {
+            if item.is_empty() {
+                continue;
+            }
+            let (addr, prefix) = match item.split_once('/') {
+                Some((a, p)) => (a.trim(), Some(p.trim())),
+                None => (item, None),
+            };
+            let Ok(ip) = addr.parse::<std::net::IpAddr>() else {
+                errors.push(format!("忽略 IP 不合法：{item}"));
+                continue;
+            };
+            if let Some(p) = prefix {
+                let max = if ip.is_ipv4() { 32 } else { 128 };
+                match p.parse::<u8>() {
+                    Ok(v) if v <= max => {}
+                    _ => errors.push(format!("忽略 IP 的网段长度不合法：{item}")),
+                }
+            }
         }
     }
     if let Some(rss_enabled) = form.get("rss_enabled") {

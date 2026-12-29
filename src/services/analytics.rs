@@ -14,11 +14,17 @@
 
 use crate::db::Db;
 use crate::error::AppResult;
+use crate::services::stats::TrafficMode;
 use chrono::{DateTime, Datelike, NaiveDateTime, Timelike, Utc};
 use chrono_tz::Tz;
 use serde::Serialize;
 use sqlx::Sqlite;
 use sqlx::sqlite::{SqliteArguments, SqliteRow};
+
+/// 从列名推断表别名：`pv.created_at` → `pv`，`created_at` → 空串。
+fn alias_of(col: &str) -> &str {
+    col.split_once('.').map(|(a, _)| a).unwrap_or("")
+}
 
 /// 分组计数行（维度名 + 计数）。
 #[derive(Debug, Clone, Serialize)]
@@ -104,6 +110,8 @@ pub struct RecentView {
     pub source: String,
     pub country: String,
     pub province: String,
+    /// 流量分桶（`human` / `ai_user` / `search` …），用于实时流里区分真人与机器人。
+    pub bucket: String,
     /// 相对时间描述（如「3 分钟前」）。
     pub ago: String,
     /// 访问时刻（站点时区 `YYYY-MM-DD HH:MM`）。
@@ -128,6 +136,8 @@ pub struct AnalyticsReport {
     pub devices: Vec<CountRow>,
     pub browsers: Vec<CountRow>,
     pub os: Vec<CountRow>,
+    /// 流量分桶构成（真人 / AI 代真人 / 各类机器人）。
+    pub buckets: Vec<crate::services::stats::BucketStat>,
     pub referer_domains: Vec<CountRow>,
     pub referer_paths: Vec<CountRow>,
     pub keywords: Vec<KeywordRow>,
@@ -156,10 +166,10 @@ enum BindValue {
 }
 
 impl Filter {
-    /// 构造过滤条件：`from`/`to` 为站点时区自然日；`include_bots` 为真时
-    /// 不排除爬虫（用于统计爬虫 PV）。
-    fn new(from: Option<&str>, to: Option<&str>, tz: &Tz, include_bots: bool) -> Self {
-        Self::with_col("created_at", from, to, tz, include_bots)
+    /// 构造过滤条件：`from`/`to` 为站点时区自然日；`mode` 决定流量口径
+    /// （只算真人 / 含爬虫）。
+    fn new(from: Option<&str>, to: Option<&str>, tz: &Tz, mode: TrafficMode) -> Self {
+        Self::with_col("created_at", from, to, tz, mode)
     }
 
     /// 同 `new`，但指定时间列名。
@@ -171,7 +181,7 @@ impl Filter {
         from: Option<&str>,
         to: Option<&str>,
         tz: &Tz,
-        include_bots: bool,
+        mode: TrafficMode,
     ) -> Self {
         let (lower, upper) = crate::services::timezone::local_day_utc_bounds(from, to, tz);
         let mut conds: Vec<String> = Vec::new();
@@ -184,9 +194,8 @@ impl Filter {
             conds.push(format!("{col} < ?"));
             binds.push(BindValue::Text(t));
         }
-        if !include_bots {
-            conds.push("device != 'bot'".to_string());
-        }
+        // 流量口径：真人（默认）/ 含爬虫；自家机器的互访任何口径都不计
+        conds.push(mode.condition(alias_of(col)));
         Self { conds, binds }
     }
 
@@ -242,8 +251,9 @@ async fn grouped_counts(
     to: Option<&str>,
     tz: &Tz,
     limit: i64,
+    mode: TrafficMode,
 ) -> AppResult<Vec<CountRow>> {
-    let filter = Filter::new(from, to, tz, false);
+    let filter = Filter::new(from, to, tz, mode);
     let sql = format!(
         "SELECT {expr} AS k, COUNT(*) AS c FROM page_views {}
          GROUP BY k ORDER BY c DESC, k ASC LIMIT ?",
@@ -269,8 +279,9 @@ pub async fn visitor_summary(
     from: Option<&str>,
     to: Option<&str>,
     tz: &Tz,
+    mode: TrafficMode,
 ) -> AppResult<VisitorSummary> {
-    let filter = Filter::new(from, to, tz, false);
+    let filter = Filter::new(from, to, tz, mode);
     // 区间内总 PV
     let total_views: i64 = bind_filter(
         sqlx::query_as::<_, (i64,)>(&format!(
@@ -332,8 +343,8 @@ pub async fn visitor_summary(
             returning_visitors += 1;
         }
     }
-    // 爬虫 PV（不套 device 过滤）
-    let bot_filter = Filter::new(from, to, tz, true).eq("device", "bot");
+    // 爬虫 PV（不套流量口径过滤）
+    let bot_filter = Filter::new(from, to, tz, TrafficMode::All).eq("device", "bot");
     let bot_views: i64 = bind_filter(
         sqlx::query_as::<_, (i64,)>(&format!(
             "SELECT COUNT(*) FROM page_views {}",
@@ -365,8 +376,9 @@ pub async fn daily_visitors(
     from: Option<&str>,
     to: Option<&str>,
     tz: &Tz,
+    mode: TrafficMode,
 ) -> AppResult<Vec<DailyVisitors>> {
-    let filter = Filter::new(from, to, tz, false);
+    let filter = Filter::new(from, to, tz, mode);
     let sql = format!(
         "SELECT created_at, visitor_id FROM page_views {} ORDER BY created_at",
         filter.where_sql()
@@ -413,14 +425,15 @@ fn parse_day(raw: &str, tz: &Tz) -> Option<String> {
     Some(utc_dt.with_timezone(tz).format("%Y-%m-%d").to_string())
 }
 
-/// 设备构成（桌面/移动/平板/其他；爬虫已排除）。
+/// 设备构成（桌面/移动/平板/其他；口径随 `mode` 变化）。
 pub async fn by_device(
     db: &Db,
     from: Option<&str>,
     to: Option<&str>,
     tz: &Tz,
+    mode: TrafficMode,
 ) -> AppResult<Vec<CountRow>> {
-    grouped_counts(db, "device", from, to, tz, 10).await
+    grouped_counts(db, "device", from, to, tz, 10, mode).await
 }
 
 /// 浏览器构成。
@@ -429,8 +442,9 @@ pub async fn by_browser(
     from: Option<&str>,
     to: Option<&str>,
     tz: &Tz,
+    mode: TrafficMode,
 ) -> AppResult<Vec<CountRow>> {
-    grouped_counts(db, "browser", from, to, tz, 15).await
+    grouped_counts(db, "browser", from, to, tz, 15, mode).await
 }
 
 /// 操作系统构成。
@@ -439,8 +453,9 @@ pub async fn by_os(
     from: Option<&str>,
     to: Option<&str>,
     tz: &Tz,
+    mode: TrafficMode,
 ) -> AppResult<Vec<CountRow>> {
-    grouped_counts(db, "os", from, to, tz, 15).await
+    grouped_counts(db, "os", from, to, tz, 15, mode).await
 }
 
 /// 来源域名明细（完整域名，不做平台归类）。
@@ -452,8 +467,9 @@ pub async fn by_referer_domain(
     to: Option<&str>,
     tz: &Tz,
     limit: i64,
+    mode: TrafficMode,
 ) -> AppResult<Vec<CountRow>> {
-    grouped_counts(db, "ref_domain", from, to, tz, limit).await
+    grouped_counts(db, "ref_domain", from, to, tz, limit, mode).await
 }
 
 /// 来源路径明细（对方站点的具体页面）。
@@ -463,8 +479,9 @@ pub async fn by_referer_path(
     to: Option<&str>,
     tz: &Tz,
     limit: i64,
+    mode: TrafficMode,
 ) -> AppResult<Vec<CountRow>> {
-    grouped_counts(db, "ref_path", from, to, tz, limit).await
+    grouped_counts(db, "ref_path", from, to, tz, limit, mode).await
 }
 
 /// 来源页面明细（域名 + 路径）：后台「来源明细 → 来源页面」表用。
@@ -475,8 +492,9 @@ pub async fn by_referer_page(
     to: Option<&str>,
     tz: &Tz,
     limit: i64,
+    mode: TrafficMode,
 ) -> AppResult<Vec<RefererPageRow>> {
-    let filter = Filter::new(from, to, tz, false);
+    let filter = Filter::new(from, to, tz, mode);
     let sql = format!(
         "SELECT ref_domain, ref_path, COUNT(*) AS c FROM page_views {}
          AND ref_path != ''
@@ -506,8 +524,9 @@ pub async fn search_keywords(
     to: Option<&str>,
     tz: &Tz,
     limit: i64,
+    mode: TrafficMode,
 ) -> AppResult<Vec<KeywordRow>> {
-    let filter = Filter::new(from, to, tz, false);
+    let filter = Filter::new(from, to, tz, mode);
     let sql = format!(
         "SELECT search_query, COUNT(*) AS c, COUNT(DISTINCT post_id) AS pc
          FROM page_views {} AND search_query != ''
@@ -536,8 +555,9 @@ pub async fn hourly_heatmap(
     from: Option<&str>,
     to: Option<&str>,
     tz: &Tz,
+    mode: TrafficMode,
 ) -> AppResult<Vec<HeatmapCell>> {
-    let filter = Filter::new(from, to, tz, false);
+    let filter = Filter::new(from, to, tz, mode);
     let sql = format!("SELECT created_at FROM page_views {}", filter.where_sql());
     let rows = bind_filter(sqlx::query_as::<_, (String,)>(&sql), &filter)
         .fetch_all(db)
@@ -585,12 +605,13 @@ pub async fn internal_links(
     tz: &Tz,
     site_domain: &str,
     limit: i64,
+    mode: TrafficMode,
 ) -> AppResult<Vec<InternalLinkRow>> {
     let site_domain = site_domain.trim();
     if site_domain.is_empty() {
         return Ok(Vec::new());
     }
-    let filter = Filter::with_col("pv.created_at", from, to, tz, false);
+    let filter = Filter::with_col("pv.created_at", from, to, tz, mode);
     // 站内域名形态：主域本身、`www.` 前缀、以及任意子域
     let sql = format!(
         "SELECT pv.ref_path AS from_path, p.id AS post_id, p.title AS title, COUNT(*) AS c
@@ -634,8 +655,9 @@ pub async fn post_source_breakdown(
     tz: &Tz,
     top_posts: i64,
     limit: i64,
+    mode: TrafficMode,
 ) -> AppResult<Vec<PostSourceRow>> {
-    let filter = Filter::with_col("pv.created_at", from, to, tz, false);
+    let filter = Filter::with_col("pv.created_at", from, to, tz, mode);
     // 先取区间内阅读最多的文章
     let top_sql = format!(
         "SELECT pv.post_id AS post_id, p.title AS title, COUNT(*) AS c
@@ -650,8 +672,8 @@ pub async fn post_source_breakdown(
         .await?;
     let mut out: Vec<PostSourceRow> = Vec::new();
     for (post_id, title, _) in top_rows {
-        // 该文章的来源分布（同一组时间/爬虫条件 + post_id 限定）
-        let src_filter = Filter::new(from, to, tz, false).eq_int("post_id", post_id);
+        // 该文章的来源分布（同一组时间/口径条件 + post_id 限定）
+        let src_filter = Filter::new(from, to, tz, mode).eq_int("post_id", post_id);
         let src_sql = format!(
             "SELECT source, COUNT(*) AS c FROM page_views {}
              GROUP BY source ORDER BY c DESC LIMIT ?",
@@ -677,13 +699,23 @@ pub async fn post_source_breakdown(
 /// 最近访问流（最新 N 条）。
 ///
 /// 时间倒序，按站点时区格式化；`ago` 给出「几分钟前 / 小时前 / 天前」。
-pub async fn recent_views(db: &Db, site_tz: &Tz, limit: i64) -> AppResult<Vec<RecentView>> {
-    let sql = "SELECT pv.post_id AS post_id, COALESCE(p.title, '（文章已删除）') AS title,
-                      pv.device AS device, pv.browser AS browser, pv.os AS os,
-                      pv.source AS source, pv.country AS country, pv.province AS province,
-                      pv.created_at AS created_at
-               FROM page_views pv LEFT JOIN posts p ON p.id = pv.post_id
-               ORDER BY pv.created_at DESC, pv.id DESC LIMIT ?";
+/// `mode` 决定是否把机器人一并列出（默认只看真人访问）。
+pub async fn recent_views(
+    db: &Db,
+    site_tz: &Tz,
+    limit: i64,
+    mode: TrafficMode,
+) -> AppResult<Vec<RecentView>> {
+    let filter = Filter::new(None, None, site_tz, mode);
+    let sql = format!(
+        "SELECT pv.post_id AS post_id, COALESCE(p.title, '（文章已删除）') AS title,
+                pv.device AS device, pv.browser AS browser, pv.os AS os,
+                pv.source AS source, pv.country AS country, pv.province AS province,
+                pv.created_at AS created_at, pv.bucket AS bucket
+         FROM page_views pv LEFT JOIN posts p ON p.id = pv.post_id
+         {} ORDER BY pv.created_at DESC, pv.id DESC LIMIT ?",
+        filter.where_sql()
+    );
     let rows = sqlx::query_as::<
         _,
         (
@@ -696,8 +728,9 @@ pub async fn recent_views(db: &Db, site_tz: &Tz, limit: i64) -> AppResult<Vec<Re
             String,
             String,
             String,
+            String,
         ),
-    >(sql)
+    >(&sql)
     .bind(limit)
     .fetch_all(db)
     .await?;
@@ -705,7 +738,18 @@ pub async fn recent_views(db: &Db, site_tz: &Tz, limit: i64) -> AppResult<Vec<Re
     Ok(rows
         .into_iter()
         .map(
-            |(post_id, title, device, browser, os, source, country, province, created_at)| {
+            |(
+                post_id,
+                title,
+                device,
+                browser,
+                os,
+                source,
+                country,
+                province,
+                created_at,
+                bucket,
+            )| {
                 let ndt = NaiveDateTime::parse_from_str(
                     created_at.trim_end_matches('Z'),
                     "%Y-%m-%dT%H:%M:%S",
@@ -731,6 +775,7 @@ pub async fn recent_views(db: &Db, site_tz: &Tz, limit: i64) -> AppResult<Vec<Re
                     source,
                     country,
                     province,
+                    bucket,
                     ago,
                     at,
                 }
@@ -771,7 +816,8 @@ pub async fn ai_stats(
     tz: &Tz,
 ) -> AppResult<AiStats> {
     // AI 助手引荐：`source` 形如 `ai_chatgpt`（见 services::stats::classify_referer）
-    let mut referral_filter = Filter::new(from, to, tz, false);
+    // 口径固定为「真人」——AI 助手带来的真人访问才是引荐转化
+    let mut referral_filter = Filter::new(from, to, tz, TrafficMode::Human);
     referral_filter
         .conds
         .push("source LIKE 'ai\\_%' ESCAPE '\\'".to_string());
@@ -787,9 +833,9 @@ pub async fn ai_stats(
     .0;
 
     // AI 爬虫抓取：device = 'bot' 且 UA 命中 AI 爬虫特征串（特征串是常量，无注入风险）
-    let mut bot_filter = Filter::new(from, to, tz, true);
+    let mut bot_filter = Filter::new(from, to, tz, TrafficMode::All);
     bot_filter.conds.push("device = 'bot'".to_string());
-    let like_clause = crate::services::ua::AI_BOT_SIGNATURES
+    let like_clause = crate::services::ua::AI_CRAWLER_SIGNATURES
         .iter()
         .map(|sig| format!("lower(ua) LIKE '%{sig}%'"))
         .collect::<Vec<_>>()
@@ -839,10 +885,19 @@ mod tests {
 
     #[test]
     fn filter_renders_where_clause() {
-        let f = Filter::new(None, None, &Tz::Asia__Shanghai, false);
-        // 无时间条件时仍排除爬虫
-        assert_eq!(f.where_sql(), "WHERE device != 'bot'");
+        let f = Filter::new(None, None, &Tz::Asia__Shanghai, TrafficMode::Human);
+        // 无时间条件时仍按「真人」口径过滤
+        assert_eq!(
+            f.where_sql(),
+            "WHERE (bucket IN ('human','ai_user') OR (bucket = '' AND device != 'bot'))"
+        );
         assert!(f.binds.is_empty());
+    }
+
+    #[test]
+    fn filter_with_bots_includes_everything_but_self_traffic() {
+        let f = Filter::new(None, None, &Tz::Asia__Shanghai, TrafficMode::All);
+        assert_eq!(f.where_sql(), "WHERE (bucket != 'self')");
     }
 
     #[test]
@@ -851,7 +906,7 @@ mod tests {
             Some("2026-01-01"),
             Some("2026-01-31"),
             &Tz::Asia__Shanghai,
-            false,
+            TrafficMode::Human,
         );
         assert_eq!(f.binds.len(), 2);
         assert!(f.where_sql().contains("created_at >= ?"));
