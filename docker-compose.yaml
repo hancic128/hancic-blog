@@ -12,13 +12,15 @@ services:
       # 覆盖默认配置（可选）：- ./config.toml:/app/config.toml:ro
     environment:
       - RUST_LOG=info
-    # 资源限制：静态博客 + API，当前运行 ~87MiB / CPU≈0%；256M 内存留足峰值
-    # （上传/备份压缩、并发请求）余量，CPU 1 核保证备份/上传不卡顿
+    # 资源限制：静态博客 + API，CPU 1 核保证备份/上传不卡顿。
+    # 内存 768M：线上（gz）实测空闲基线就有 ~430M RSS、流量尖峰顶到 ~520M，
+    # 旧的 256M/512M 上限都被 cgroup OOM kill 过（dmesg 74 次），
+    # 见 app-deploy/services/hancic-blog/docker-compose.yml。
     deploy:
       resources:
         limits:
           cpus: "1.0"
-          memory: 256M
+          memory: 768M
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8090/api/health"]
       interval: 30s
