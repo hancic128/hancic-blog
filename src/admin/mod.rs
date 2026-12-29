@@ -142,6 +142,8 @@ pub fn router(state: AppState) -> Router<AppState> {
         .route("/stats", get(admin_index)) // 历史路由兼容：统计已合并进仪表盘
         .route("/stats/clear", post(stats::clear))
         .route("/analytics", get(analytics::page))
+        .route("/analytics/fleet/mark", post(analytics::mark_fleet))
+        .route("/analytics/fleet/unmark", post(analytics::unmark_fleet))
         .route("/comments", get(comments::page))
         .route("/comments/approve", post(comments::approve))
         .route("/comments/delete", post(comments::delete))
@@ -578,11 +580,23 @@ const REGION_PAGE_SIZE: usize = 10;
 /// 排行指标切换链接：保留日期范围参数，避免切换排行时重置趋势范围。
 fn ranking_href(query: &HashMap<String, String>, metric: &str) -> String {
     let mut params = vec![format!("metric={metric}")];
+    for key in ["from", "to", "days", "range", "bots"] {
+        if let Some(value) = query.get(key).filter(|v| !v.is_empty()) {
+            params.push(format!("{key}={value}"));
+        }
+    }
+    format!("?{}", params.join("&"))
+}
+
+/// 口径切换链接：保留日期范围等参数，只换 `bots`。
+fn traffic_href(query: &HashMap<String, String>, humans: bool) -> String {
+    let mut params: Vec<String> = Vec::new();
     for key in ["from", "to", "days", "range"] {
         if let Some(value) = query.get(key).filter(|v| !v.is_empty()) {
             params.push(format!("{key}={value}"));
         }
     }
+    params.push(format!("bots={}", if humans { 0 } else { 1 }));
     format!("?{}", params.join("&"))
 }
 
@@ -619,14 +633,23 @@ async fn fill_dashboard(
         .unwrap_or(0);
     ctx.insert("active_days", &active_days);
 
+    // 流量口径：`bots=1` → 含爬虫（默认只算真人阅读）
+    // 仪表盘的访问量卡片是「运营决策的起点」，必须是真的读者数——
+    // 爬虫撑大的数字会让所有判断都建立在假数上。
+    let mode = stats_service::TrafficMode::from_query(query.get("bots").map(String::as_str));
+    ctx.insert("include_bots", &mode.include_bots());
+    ctx.insert("bots_href", &traffic_href(query, false));
+    ctx.insert("humans_href", &traffic_href(query, true));
+
     // 评论统计来自本地索引（comment_index，由后台同步任务维护）：
     // 不再受 remark42 /last 1000 条上限影响，仪表盘请求也不外呼 remark42。
     // 只统计已发布（pending = 0）评论，与文章列表评论数同口径。
     let total_comments = crate::services::comment_index::total_approved(&state.db).await;
 
     // 统计卡使用累计口径；日期范围只控制阅读/点赞/评论趋势。
-    let summary_all = stats_service::summary(&state.db, None, None, tz).await?;
-    let summary = stats_service::summary(&state.db, from.as_deref(), to.as_deref(), tz).await?;
+    let summary_all = stats_service::summary(&state.db, None, None, tz, mode).await?;
+    let summary =
+        stats_service::summary(&state.db, from.as_deref(), to.as_deref(), tz, mode).await?;
     let (labels, views) = if all {
         (
             summary
@@ -721,7 +744,7 @@ async fn fill_dashboard(
     );
 
     // 地区：累计阅读量按国家汇总，省份明细保留给地图悬停/展开。
-    let regions = stats_service::by_region(&state.db, None, None, tz).await?;
+    let regions = stats_service::by_region(&state.db, None, None, tz, mode).await?;
     let region_rows = stats::region_view(&regions);
     let detail_rows = region_rows.clone();
     let region_total_pages = detail_rows.len().div_ceil(REGION_PAGE_SIZE).max(1);
@@ -754,7 +777,7 @@ async fn fill_dashboard(
     );
 
     // 跳转来源：累计阅读按 referer 平台分类分组，阅读降序（模板空态判断 + 饼图 JSON）
-    let sources = stats_service::by_source(&state.db, None, None, tz).await?;
+    let sources = stats_service::by_source(&state.db, None, None, tz, mode).await?;
     let source_rows = stats::source_view(&sources);
     ctx.insert("sources", &source_rows);
     ctx.insert_value(
@@ -767,13 +790,32 @@ async fn fill_dashboard(
     let total_likes = crate::services::likes::total_like_count(&state.db)
         .await
         .unwrap_or(0);
+    // 爬虫访问量（独立统计，不受口径开关影响）——让人看见「真实阅读 vs 原始 PV」的差额
+    // 分桶统计与口径开关无关：机器人 = 各类机器人桶之和（不含自家互访与未知 UA）
+    let buckets = stats_service::by_bucket(&state.db, None, None, tz)
+        .await
+        .unwrap_or_default();
+    let bot_views: i64 = buckets
+        .iter()
+        .filter(|b| !b.is_human && b.key != "self")
+        .map(|b| b.count)
+        .sum();
+    let traffic_total: i64 = buckets.iter().map(|b| b.count).sum();
+    let human_views = summary_all.total_views;
+    let bot_ratio = if traffic_total > 0 {
+        (bot_views as f64 / traffic_total as f64 * 1000.0).round() / 10.0
+    } else {
+        0.0
+    };
     ctx.insert(
         "stats",
         &json!({
             "total_posts": summary_all.total_posts,
             "total_moments": summary_all.total_moments,
             "total_attachments": summary_all.total_attachments,
-            "total_views": summary_all.total_views,
+            "total_views": human_views,
+            "bot_views": bot_views,
+            "bot_ratio": bot_ratio,
             "total_likes": total_likes,
             "total_comments": total_comments,
         }),

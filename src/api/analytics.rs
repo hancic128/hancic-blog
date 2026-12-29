@@ -4,13 +4,15 @@
 //! 实时流）的 JSON 汇总，供 MCP 与任何 Bearer 客户端消费。
 //!
 //! `from`/`to` 为可选 `YYYY-MM-DD`（站点时区日期，当日边界）；缺省不设限。
-//! 与后台「访问分析」页同一套口径：**默认剔除爬虫**。
-//! `include_bots=1` 时额外返回爬虫明细（爬虫量本就在 summary 里）。
+//! 与后台「访问分析」页同一套口径：**默认只统计真人阅读**。
+//! `include_bots=1` 切换为「含爬虫」口径（真人与机器人一起算，自家机器互访除外）；
+//! `buckets` 字段始终给出完整的流量分桶构成。
 
 use crate::AppState;
 use crate::api;
 use crate::error::AppError;
 use crate::services::analytics;
+use crate::services::stats::{self, TrafficMode};
 use axum::Json;
 use axum::extract::{Query, State};
 use axum::http::HeaderMap;
@@ -36,23 +38,27 @@ pub async fn report(
     let tz = crate::services::timezone::site_timezone(&state.db).await;
     let from = query.get("from").map(String::as_str);
     let to = query.get("to").map(String::as_str);
+    // 口径：`include_bots=1` → 含爬虫；默认只算真人
+    let mode = TrafficMode::from_query(query.get("include_bots").map(String::as_str));
 
-    let summary = analytics::visitor_summary(&state.db, from, to, &tz).await?;
-    let daily = analytics::daily_visitors(&state.db, from, to, &tz).await?;
-    let devices = analytics::by_device(&state.db, from, to, &tz).await?;
-    let browsers = analytics::by_browser(&state.db, from, to, &tz).await?;
-    let os = analytics::by_os(&state.db, from, to, &tz).await?;
-    let domains = analytics::by_referer_domain(&state.db, from, to, &tz, LIMIT).await?;
-    let paths = analytics::by_referer_path(&state.db, from, to, &tz, LIMIT).await?;
-    let keywords = analytics::search_keywords(&state.db, from, to, &tz, LIMIT).await?;
-    let heatmap = analytics::hourly_heatmap(&state.db, from, to, &tz).await?;
+    let summary = analytics::visitor_summary(&state.db, from, to, &tz, mode).await?;
+    let daily = analytics::daily_visitors(&state.db, from, to, &tz, mode).await?;
+    let devices = analytics::by_device(&state.db, from, to, &tz, mode).await?;
+    let browsers = analytics::by_browser(&state.db, from, to, &tz, mode).await?;
+    let os = analytics::by_os(&state.db, from, to, &tz, mode).await?;
+    let buckets = stats::by_bucket(&state.db, from, to, &tz).await?;
+    let domains = analytics::by_referer_domain(&state.db, from, to, &tz, LIMIT, mode).await?;
+    let paths = analytics::by_referer_path(&state.db, from, to, &tz, LIMIT, mode).await?;
+    let keywords = analytics::search_keywords(&state.db, from, to, &tz, LIMIT, mode).await?;
+    let heatmap = analytics::hourly_heatmap(&state.db, from, to, &tz, mode).await?;
     let post_sources =
-        analytics::post_source_breakdown(&state.db, from, to, &tz, DRILLDOWN_POSTS, 10).await?;
-    let recent = analytics::recent_views(&state.db, &tz, RECENT_VIEWS).await?;
+        analytics::post_source_breakdown(&state.db, from, to, &tz, DRILLDOWN_POSTS, 10, mode)
+            .await?;
+    let recent = analytics::recent_views(&state.db, &tz, RECENT_VIEWS, mode).await?;
 
     let site_domain = site_domain_of(&state.config.site_url);
     let internal_links =
-        analytics::internal_links(&state.db, from, to, &tz, &site_domain, LIMIT).await?;
+        analytics::internal_links(&state.db, from, to, &tz, &site_domain, LIMIT, mode).await?;
 
     Ok(Json(json!({ "data": json!({
         "summary": summary,
@@ -60,6 +66,7 @@ pub async fn report(
         "devices": devices,
         "browsers": browsers,
         "os": os,
+        "buckets": buckets,
         "referer_domains": domains,
         "referer_paths": paths,
         "keywords": keywords,

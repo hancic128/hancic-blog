@@ -133,6 +133,26 @@
   </form>
 </section>
 
+  <section class="panel-section" id="set-stats">
+  <h2>统计忽略 IP</h2>
+  <p class="muted">
+    自家机器之间的互访（自己那台服务器跳到博客再跳回来）不是读者流量，却会实打实
+    抬高访问量。把这些 IP 列在这里，它们的访问会单独归入「自家互访」桶——
+    <strong>既不计入真实阅读，也不计入爬虫量</strong>，任何口径下都不算访问量。
+  </p>
+  <form method="post" action="{{ base_path }}/admin/settings/save">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <div class="field">
+      <label for="stats-ignore-ips">忽略的 IP / 网段</label>
+      <textarea id="stats-ignore-ips" name="stats_ignore_ips" rows="4" placeholder="111.202.149.5&#10;111.202.149.0/24">{{ form.stats_ignore_ips }}</textarea>
+      <p class="muted">一行一个，支持单个 IP 与 CIDR 网段（IPv4 / IPv6 均可）。</p>
+    </div>
+    <div class="form-actions">
+      <button class="btn btn-primary" type="submit">保存设置</button>
+    </div>
+  </form>
+</section>
+
 
 </div>
 {% endblock %}

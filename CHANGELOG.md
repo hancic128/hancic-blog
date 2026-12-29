@@ -6,6 +6,28 @@
 
 ### 新增
 
+- **流量分桶（统计口径修正）**：访问日志按 UA / Referer 落成互斥的**桶**，
+  后台「访问构成」表逐桶列出，人数与机器数一目了然：
+  - `human` 真人浏览器 / `ai_user` AI 助手代真人取页（ChatGPT-User 等）→ **计入真实阅读**；
+  - `unknown` 无 UA / `search` 搜索引擎爬虫 / `ai_crawler` AI 训练爬虫 /
+    `seo_tool` SEO 工具 / `scanner` 扫描器 / `fake` 伪装浏览器 / `bot_other` 其他爬虫
+    → 不计入真实阅读；`self` 自家机器互访 → 任何口径下都不计入。
+  - `ai_user` 与 `ai_crawler` 特意分开：`ChatGPT-User` / `Claude-User` 是**真人**点了
+    AI 助手里的「打开原文」（唯一值得投入的机器→人通道），而 `GPTBot` / `ClaudeBot` /
+    `OAI-SearchBot` 是机器自己抓——过去两者被混为一谈，把引荐来的真人一起剔掉了。
+- **后台「仅真人 / 含爬虫」口径开关**：仪表盘与访问分析页顶部可随时切换
+  （`?bots=1`），REST API 同理（`include_bots=1`）；分桶构成表两种口径下都完整返回。
+- **伪装机器人车队识别**（`services::fleet`）：靠**行为分布**而不是 UA 关键字抓机器人——
+  同一个 UA 出现在大量不同 IP、横跨多个国家、几乎不带 referer、且 24 小时均匀分布
+  （真人有作息，脚本不会）。访问分析页「伪装机器人」板块可一键扫描与人工标记；
+  只有「本身就不像真人浏览器」（结构特征缺失 / 浏览器版本早已过时）的候选才会被自动标记，
+  其余仅列出待确认，避免误伤真实读者。标记后历史访问改判，文章阅读数同步回落。
+- **统计忽略 IP**（站点设置 → 统计忽略 IP）：自家机器的 IP / CIDR 网段，
+  它们的互访单独归入「自家互访」桶，既不计入真实阅读也不计入爬虫量。
+- **Cloudflare 边缘拦截规则**（`docs/cloudflare-bot-rules.md` + `docs/cloudflare-ruleset.json`）：
+  放行 Cloudflare 已验证的搜索引擎爬虫与 AI 检索代理（含 `*-User`），
+  把 Semrush / Ahrefs / MJ12 / DotBot / SERanking / DataForSeo / ShapBot 等
+  SEO 工具爬虫与扫描器挡在应用之外。
 - **邮件正文品牌头像**：订阅确认、新文章通知与测试邮件正文顶部统一显示品牌头像
   （`themes/modern/static/brand/avatar.png`，48px 圆角方，随主题静态资源公网可达）。
   阿里云 DirectMail 的 HTML 正文由程序拼入；腾讯云 SES 模板（245492 / 245493 / 245494）
@@ -29,6 +51,22 @@
   填写内容后四个内置主题的 `<head>` 输出 `<meta name="google-site-verification" ...>`；
   留空不输出。`/api/settings` 可读写该键。
 
+### 修复
+
+- **文章标题旁的「阅读 N」不再被爬虫撑大**：`posts.views` 只累加真人阅读，
+  机器人的访问量单独记到新增的 `posts.bot_views`。
+  升级时按新口径**一次性重算**历史 `posts.views`（旧库里它是「所有访问数」，
+  爬虫、扫描器、自家机器互访全被计入）。
+- **`Claude-User` / `ChatGPT-User` 不再被当成爬虫**：过去与 `ClaudeBot` 同规则命中，
+  真人从 AI 助手点进来的阅读被剔掉了；现在归入 `ai_user` 桶，计入真实阅读。
+- **历史访问重新分桶**：`page_views` 新增 `bucket` 列，升级时按新口径回填全部历史记录，
+  并纠正旧库里被误判的 `device`。
+- **测试临时目录不再无限堆积**：测试数据目录按 `hancic-test-{kind}-{tag}-{pid}` 命名，
+  进程退出后不会自动删除——每个目录含主题副本 + `ip2region.xdb`（约 60MB），
+  跑几十轮测试就能在 `/tmp` 里堆出几十 GB（实测一次全量测试跑完是 878 个目录、33GB）。
+  现在每轮测试开始时会按「目录名末尾的 PID 是否还存活」清掉上一轮的残留，
+  并行跑的其他测试目录不动。
+
 ### 变更
 
 - **文章 canonical 改为可读的 slug 地址**（`/post/{slug}`，独立页 `/page/{slug}`，关于页 `/about`）；
@@ -36,6 +74,7 @@
 - **评论线程 URL 仍固定为历史 UUID 地址**：`comment_thread_url` 经 `remark_config.url` 注入，
   已存评论不因 canonical 改变而丢失。
 - **订阅源（RSS / Atom）条目链接与 canonical 对齐**为 slug 地址。
+
 
 ## [1.5.5] - 2026-12-21
 

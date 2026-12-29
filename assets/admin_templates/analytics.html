@@ -19,11 +19,13 @@
     <h3>目录</h3>
     <ul>
       <li><a href="#analytics-traffic">访问量与独立访客</a></li>
+      <li><a href="#analytics-buckets">访问构成（流量分桶）</a></li>
       <li><a href="#analytics-devices">设备构成</a></li>
       <li><a href="#analytics-browsers">浏览器与操作系统</a></li>
       <li><a href="#analytics-sources">来源明细</a></li>
       <li><a href="#analytics-keywords">搜索关键词</a></li>
       <li><a href="#analytics-heatmap">时段热力</a></li>
+      <li><a href="#analytics-fleet">伪装机器人</a></li>
       {% if has_internal_links %}<li><a href="#analytics-internal-links">站内互链</a></li>{% endif %}
       <li><a href="#analytics-post-sources">单篇来源下钻</a></li>
       <li><a href="#analytics-recent">实时访问流</a></li>
@@ -50,7 +52,7 @@
       </span>
       <div>
         <div class="stat-num">{{ summary.total_views }}</div>
-        <div class="stat-label">真实阅读（已剔除爬虫）</div>
+        <div class="stat-label">{% if include_bots %}访问量（含爬虫）{% else %}真实阅读（已剔除爬虫）{% endif %}</div>
       </div>
     </div>
   </div>
@@ -139,18 +141,43 @@
         <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
       </button>
     </div>
+    <input type="hidden" name="bots" value="{% if include_bots %}1{% else %}0{% endif %}">
     <button class="btn" type="submit">查询</button>
     <span class="filter-sep" aria-hidden="true"></span>
     <a class="quick-range{% if all %} active{% endif %}" href="?range=all">全部</a>
     <a class="quick-range" href="?days=7">最近7天</a>
     <a class="quick-range" href="?days=30">最近30天</a>
     <a class="quick-range" href="?days=90">最近90天</a>
+    <span class="filter-sep" aria-hidden="true"></span>
+    <a class="quick-range{% if not include_bots %} active{% endif %}" href="{{ humans_href }}">仅真人</a>
+    <a class="quick-range{% if include_bots %} active{% endif %}" href="{{ bots_href }}">含爬虫</a>
   </form>
   <div class="chart-wrap"><canvas id="analytics-trend" role="img" aria-label="访问量与独立访客趋势折线图"></canvas></div>
   </section>
 
+  <section class="panel-section" id="analytics-buckets">
+  <h2>访问构成 <small class="muted">按 User-Agent / Referer 分桶：真人、AI 代真人、机器人都算清楚</small></h2>
+  <table class="data-table">
+    <thead><tr><th>分桶</th><th>访问</th><th>占比</th><th>计入真人阅读</th></tr></thead>
+    <tbody>
+      {% for b in buckets %}
+      <tr>
+        <td>{{ b.label }}</td>
+        <td class="muted">{{ b.count }}</td>
+        <td class="muted">{{ b.ratio }}%</td>
+        <td class="muted">{% if b.is_human %}是{% else %}否{% endif %}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  <p class="muted">
+    「AI 代真人」是真人点了 ChatGPT / Claude / Perplexity 里的「打开原文」，属于真实阅读；
+    「自家互访」是后台配置的自家机器 IP，既不是读者也不是爬虫，任何口径下都不计入。
+  </p>
+  </section>
+
   <section class="panel-section" id="analytics-devices">
-  <h2>设备构成 <small class="muted">按 User-Agent 解析，已剔除爬虫</small></h2>
+  <h2>设备构成 <small class="muted">按 User-Agent 解析{% if not include_bots %}，已剔除爬虫{% endif %}</small></h2>
   {% if devices %}
   <div class="analytics-split">
     <div class="chart-wrap chart-doughnut"><canvas id="device-chart" role="img" aria-label="设备构成饼状图"></canvas></div>
@@ -284,6 +311,82 @@
   <p class="muted">颜色越深表示该时段访问越多——可据此判断读者活跃时间，决定什么时候发文效果最好</p>
   </section>
 
+  <section class="panel-section" id="analytics-fleet">
+  <h2>伪装机器人 <small class="muted">冒充浏览器的爬虫车队：靠行为分布识别，不靠 UA 关键字</small></h2>
+  <p class="muted">
+    这类机器人用真实浏览器 UA（甚至轮换版本号），关键字匹配抓不到。识别依据是行为：
+    同一个 UA 出现在大量不同 IP、横跨多个国家、几乎不带 referer、且 24 小时均匀分布——
+    真人有作息，脚本不会。
+  </p>
+  <p><a class="btn" href="{{ base_path }}/admin/analytics?scan=1{% if from %}&from={{ from }}{% endif %}{% if to %}&to={{ to }}{% endif %}{% if include_bots %}&bots=1{% endif %}">扫描伪装机器人</a></p>
+  {% if fleet_scanned %}
+  {% if fleet_candidates %}
+  <table class="data-table">
+    <thead><tr><th>User-Agent</th><th>命中</th><th>不同 IP</th><th>国家数</th><th>无 referer</th><th>覆盖小时</th><th>判定</th><th></th></tr></thead>
+    <tbody>
+      {% for c in fleet_candidates %}
+      <tr>
+        <td class="analytics-path"><code>{{ c.ua }}</code></td>
+        <td class="muted">{{ c.hits }}</td>
+        <td class="muted">{{ c.ips }}</td>
+        <td class="muted">{{ c.countries }}</td>
+        <td class="muted">{{ c.no_referer_pct }}%</td>
+        <td class="muted">{{ c.hours_covered }} / 24</td>
+        <td class="muted">{% if c.marked %}已标记{% elif c.implausible %}疑似伪装{% else %}待确认{% endif %}</td>
+        <td>
+          {% if c.marked %}
+          <form method="post" action="{{ base_path }}/admin/analytics/fleet/unmark">
+            <input type="hidden" name="csrf" value="{{ csrf }}">
+            <input type="hidden" name="ua" value="{{ c.ua }}">
+            <button class="btn" type="submit">取消标记</button>
+          </form>
+          {% else %}
+          <form method="post" action="{{ base_path }}/admin/analytics/fleet/mark">
+            <input type="hidden" name="csrf" value="{{ csrf }}">
+            <input type="hidden" name="ua" value="{{ c.ua }}">
+            <input type="hidden" name="reason" value="人工确认：伪装浏览器的机器人车队">
+            <button class="btn" type="submit">标记为爬虫</button>
+          </form>
+          {% endif %}
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  <p class="muted">标记后，该 UA 的历史访问会被改判为机器人，之后新来的同 UA 访问直接算爬虫、不再计入阅读数。</p>
+  {% else %}
+  <div class="empty-state">
+    <span class="empty-icon"><svg xmlns="http://www.w3.org/2000/svg" width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z"/></svg></span>
+    <p class="empty-title">未发现伪装车队</p>
+    <p class="empty-desc">没有同时满足「多 IP + 多国家 + 无 referer + 全天均匀」的 UA</p>
+  </div>
+  {% endif %}
+  {% endif %}
+  {% if fleet_rules %}
+  <h3>已标记的 User-Agent <small class="muted">{{ fleet_rules | length }} 条</small></h3>
+  <table class="data-table">
+    <thead><tr><th>User-Agent</th><th>来源</th><th>理由</th><th>登记时间</th><th></th></tr></thead>
+    <tbody>
+      {% for r in fleet_rules %}
+      <tr>
+        <td class="analytics-path"><code>{{ r.ua }}</code></td>
+        <td class="muted">{% if r.source == "auto" %}自动识别{% else %}人工标记{% endif %}</td>
+        <td class="muted">{{ r.reason }}</td>
+        <td class="muted">{{ r.created_at }}</td>
+        <td>
+          <form method="post" action="{{ base_path }}/admin/analytics/fleet/unmark">
+            <input type="hidden" name="csrf" value="{{ csrf }}">
+            <input type="hidden" name="ua" value="{{ r.ua }}">
+            <button class="btn" type="submit">取消标记</button>
+          </form>
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% endif %}
+  </section>
+
   {% if has_internal_links %}
   <section class="panel-section" id="analytics-internal-links">
   <h2>站内互链 <small class="muted">哪篇文章引荐了哪篇</small></h2>
@@ -332,12 +435,13 @@
   <h2>实时访问流 <small class="muted">最近 {{ recent | length }} 条</small></h2>
   {% if recent %}
   <table class="data-table">
-    <thead><tr><th>时间</th><th>文章</th><th>设备</th><th>浏览器</th><th>系统</th><th>来源</th><th>地区</th></tr></thead>
+    <thead><tr><th>时间</th><th>文章</th><th>分桶</th><th>设备</th><th>浏览器</th><th>系统</th><th>来源</th><th>地区</th></tr></thead>
     <tbody>
       {% for r in recent %}
       <tr>
         <td class="muted" title="{{ r.at }}">{{ r.ago }}</td>
         <td>{% if r.url %}<a href="{{ r.url }}" target="_blank" rel="noopener noreferrer">{{ r.post_title }}</a>{% else %}{{ r.post_title }}{% endif %}</td>
+        <td class="muted">{{ r.bucket if r.bucket else "—" }}</td>
         <td>{{ r.device if r.device else "—" }}</td>
         <td>{{ r.browser if r.browser else "—" }}</td>
         <td>{{ r.os if r.os else "—" }}</td>

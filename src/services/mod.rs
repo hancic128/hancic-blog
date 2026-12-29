@@ -4,6 +4,8 @@ pub mod columns;
 pub mod comment_index;
 pub mod comments;
 pub mod email;
+pub mod fleet;
+pub mod ignore;
 pub mod likes;
 pub mod migrate;
 pub mod moments;

@@ -346,8 +346,8 @@ async fn insert_view(
     let visitor_id = hancic::db::visitor_fingerprint(ip, ua);
     sqlx::query(
         "INSERT INTO page_views(post_id, ip, ua, referer, source, country, province, city,
-                                device, browser, os, ref_domain, ref_path, search_query, visitor_id)
-         VALUES (?, ?, ?, ?, ?, '', '', '', ?, ?, ?, ?, ?, ?, ?)",
+                                device, browser, os, ref_domain, ref_path, search_query, visitor_id, bucket)
+         VALUES (?, ?, ?, ?, ?, '', '', '', ?, ?, ?, ?, ?, ?, ?, ?)",
     )
     .bind(post_id)
     .bind(ip)
@@ -361,6 +361,7 @@ async fn insert_view(
     .bind(&ref_info.path)
     .bind(&ref_info.search_query)
     .bind(&visitor_id)
+    .bind(ua_info.bucket.as_str())
     .execute(pool)
     .await
     .unwrap();

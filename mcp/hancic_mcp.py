@@ -140,23 +140,27 @@ def list_categories() -> list:
     return _request("GET", "/categories")
 
 
-@mcp.tool(description="阅读统计汇总（from_/to 为 YYYY-MM-DD，可选；对应 API 参数 from/to）")
-def get_stats(from_: str = "", to: str = "") -> dict:
+@mcp.tool(description="阅读统计汇总（from_/to 为 YYYY-MM-DD，可选；对应 API 参数 from/to）。默认只统计真人阅读，include_bots=1 才含爬虫")
+def get_stats(from_: str = "", to: str = "", include_bots: bool = False) -> dict:
     params = {}
     if from_:
         params["from"] = from_
     if to:
         params["to"] = to
+    if include_bots:
+        params["include_bots"] = "1"
     return _request("GET", "/stats/summary", params=params)
 
 
-@mcp.tool(description="访问分析明细（访客/设备/来源/关键词/热力/互链/单篇下钻/实时流）。from_/to 为 YYYY-MM-DD，可选；默认剔除爬虫")
-def get_analytics(from_: str = "", to: str = "") -> dict:
+@mcp.tool(description="访问分析明细（访客/流量分桶/设备/来源/关键词/热力/互链/单篇下钻/实时流）。from_/to 为 YYYY-MM-DD，可选；默认只统计真人阅读，include_bots=1 才含爬虫")
+def get_analytics(from_: str = "", to: str = "", include_bots: bool = False) -> dict:
     params = {}
     if from_:
         params["from"] = from_
     if to:
         params["to"] = to
+    if include_bots:
+        params["include_bots"] = "1"
     return _request("GET", "/analytics", params=params)
 
 

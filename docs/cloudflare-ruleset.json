@@ -1,0 +1,29 @@
+{
+  "description": "hancic-blog：放行搜索引擎与 AI 检索代理，拦截 SEO 工具爬虫与扫描器",
+  "rules": [
+    {
+      "action": "allow",
+      "description": "放行 Cloudflare 已验证的搜索引擎爬虫（Googlebot / Bingbot / Baiduspider …）",
+      "enabled": true,
+      "expression": "cf.client.bot"
+    },
+    {
+      "action": "allow",
+      "description": "放行 AI 助手代真人取页（ChatGPT-User / Claude-User …）与 AI 检索爬虫（GPTBot / OAI-SearchBot / ClaudeBot / PerplexityBot / Bytespider / CCBot …）",
+      "enabled": true,
+      "expression": "(http.user_agent contains \"ChatGPT-User\") or (http.user_agent contains \"Claude-User\") or (http.user_agent contains \"Perplexity-User\") or (http.user_agent contains \"MistralAI-User\") or (http.user_agent contains \"GPTBot\") or (http.user_agent contains \"OAI-SearchBot\") or (http.user_agent contains \"ClaudeBot\") or (http.user_agent contains \"Claude-SearchBot\") or (http.user_agent contains \"PerplexityBot\") or (http.user_agent contains \"Bytespider\") or (http.user_agent contains \"CCBot\") or (http.user_agent contains \"Amazonbot\") or (http.user_agent contains \"meta-externalagent\") or (http.user_agent contains \"PetalBot\") or (http.user_agent contains \"Google-Extended\")"
+    },
+    {
+      "action": "block",
+      "description": "拦截 SEO / 营销工具爬虫（Semrush / Ahrefs / MJ12 / DotBot / SERanking / DataForSeo / ShapBot …）",
+      "enabled": true,
+      "expression": "(http.user_agent contains \"Semrush\") or (http.user_agent contains \"SemrushBot\") or (http.user_agent contains \"Ahrefs\") or (http.user_agent contains \"AhrefsSiteAudit\") or (http.user_agent contains \"MJ12\") or (http.user_agent contains \"majestic12\") or (http.user_agent contains \"DotBot\") or (http.user_agent contains \"SERanking\") or (http.user_agent contains \"SERPbot\") or (http.user_agent contains \"DataForSeo\") or (http.user_agent contains \"ShapBot\") or (http.user_agent contains \"Sistrix\") or (http.user_agent contains \"SEOkicks\") or (http.user_agent contains \"Keys-So-Bot\") or (http.user_agent contains \"Screaming Frog\") or (http.user_agent contains \"SerpstatBot\") or (http.user_agent contains \"Sitebulb\") or (http.user_agent contains \"Cognitiveseo\") or (http.user_agent contains \"ZoominfoBot\") or (http.user_agent contains \"SeekportBot\") or (http.user_agent contains \"LinkpadBot\") or (http.user_agent contains \"NetcraftSurveyAgent\")"
+    },
+    {
+      "action": "block",
+      "description": "拦截扫描器 / 云主机探测（masscan / nmap / zgrab / sqlmap / nuclei …）",
+      "enabled": true,
+      "expression": "(http.user_agent contains \"masscan\") or (http.user_agent contains \"nmap\") or (http.user_agent contains \"zgrab\") or (http.user_agent contains \"zmap\") or (http.user_agent contains \"sqlmap\") or (http.user_agent contains \"nuclei\") or (http.user_agent contains \"nikto\") or (http.user_agent contains \"wpscan\") or (http.user_agent contains \"acunetix\") or (http.user_agent contains \"nessus\") or (http.user_agent contains \"openvas\") or (http.user_agent contains \"dirbuster\") or (http.user_agent contains \"gobuster\") or (http.user_agent contains \"netsparker\") or (http.user_agent contains \"censys\") or (http.user_agent contains \"shodan\") or (http.user_agent contains \"leakix\") or (http.user_agent contains \"uptimerobot\") or (http.user_agent contains \"site24x7\")"
+    }
+  ]
+}

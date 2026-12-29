@@ -16,6 +16,8 @@ use std::collections::HashMap;
 use tower_sessions::Session;
 
 /// GET /api/stats/summary：阅读汇总（总量 + 每日趋势）。
+///
+/// 默认只统计**真人阅读**；`include_bots=1` 切换为「含爬虫」口径。
 pub async fn summary(
     State(state): State<AppState>,
     session: Session,
@@ -24,11 +26,13 @@ pub async fn summary(
 ) -> Result<Json<Value>, AppError> {
     api::require_admin_or_token(&state, &session, &headers).await?;
     let tz = crate::services::timezone::site_timezone(&state.db).await;
+    let mode = stats::TrafficMode::from_query(query.get("include_bots").map(String::as_str));
     let summary = stats::summary(
         &state.db,
         query.get("from").map(String::as_str),
         query.get("to").map(String::as_str),
         &tz,
+        mode,
     )
     .await?;
     Ok(Json(json!({ "data": summary })))
